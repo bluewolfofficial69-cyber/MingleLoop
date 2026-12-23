@@ -1,19 +1,19 @@
 const queue = [];
 const rooms = new Map();
 
-function joinQueue(entry) {
-  const now = Date.now();
+function joinQueue(entry, allowed = () => true) {
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i].userId === entry.userId) queue.splice(i, 1);
   const match = queue.find(u =>
     u.socketId !== entry.socketId &&
     u.userId !== entry.userId &&
-    (now - u.joinedAt < 8000) &&
+    allowed(u.userId, entry.userId) &&
     compatible(u, entry)
   );
   if (match) {
     removeFromQueue(match.socketId);
     return createRoom(match, entry);
   }
-  queue.push({ ...entry, joinedAt: now });
+  queue.push(entry);
   return null;
 }
 

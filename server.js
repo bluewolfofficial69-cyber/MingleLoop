@@ -11,7 +11,7 @@ const { Server } = require('socket.io');
 
 const db = require('./db');
 const { joinQueue, removeFromQueue, getRoom, endRoom, findRoomBySocket, queueSize, roomsCount } = require('./matchmaking');
-const { createGameRoom, getGame, endGame, makeMove } = require('./games');
+const { createGameRoom, getGame, endGame, makeMove, gamesOf } = require('./games');
 
 const PORT = process.env.PORT || 3000;
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
@@ -30,7 +30,21 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(UPLOAD_DIR));
 
+class DbStore extends session.Store {
+  get(sid, cb) {
+    const r = db.prepare('SELECT data FROM sessions WHERE sid = ? AND expires > ?').get(sid, Date.now());
+    cb(null, r ? JSON.parse(r.data) : null);
+  }
+  set(sid, s, cb) {
+    db.prepare('INSERT OR REPLACE INTO sessions (sid, data, expires) VALUES (?, ?, ?)')
+      .run(sid, JSON.stringify(s), Date.now() + (s.cookie.maxAge || 86400000));
+    if (cb) cb();
+  }
+  destroy(sid, cb) { db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid); if (cb) cb(); }
+}
+
 const sessionMiddleware = session({
+  store: new DbStore(),
   secret: process.env.SESSION_SECRET || 'dev_secret_change_me',
   resave: false,
   saveUninitialized: false,
@@ -48,13 +62,13 @@ const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, UPLOAD_DIR),
     filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname) || '.jpg';
+      const ext = { 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp' }[file.mimetype] || '.jpg';
       cb(null, `avatar_${req.session.userId}_${Date.now()}${ext}`);
     }
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!/^image\//.test(file.mimetype)) return cb(new Error('Only images allowed'));
+    if (!/^image\/(png|jpe?g|gif|webp)$/.test(file.mimetype)) return cb(new Error('Only images allowed'));
     cb(null, true);
   }
 });
@@ -98,9 +112,47 @@ const onlineUsers = new Map(); // userId -> Set(socketId)
 
 function isOnline(userId) { return onlineUsers.has(userId) && onlineUsers.get(userId).size > 0; }
 
-function broadcastStats() {
-  io.emit('stats:update');
+function statsPayload() {
+  return {
+    online: onlineUsers.size, chatting: roomsCount(), waiting: queueSize(),
+    messagesSent: getStat('messages_sent'), gamesPlayed: getStat('games_played'), friendsMade: getStat('friends_made')
+  };
 }
+function broadcastStats() { io.emit('stats:update', statsPayload()); }
+
+const toUser = (id, event, data) => io.to(`u:${id}`).emit(event, data);
+const isBlocked = (a, b) => !!db.prepare(
+  'SELECT 1 FROM blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?)'
+).get(a, b, b, a);
+const card = u => ({
+  id: u.id, username: u.username, displayName: u.display_name, avatarColor: u.avatar_color,
+  avatarUrl: u.avatar_url, interests: u.interests, online: isOnline(u.id)
+});
+const findUser = name => {
+  const n = String(name || '').trim().replace(/^@/, '');
+  return db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE ORDER BY username = ? DESC').get(n, n);
+};
+
+let liveTimer = null;
+function broadcastLive() {
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    const users = [...onlineUsers.keys()]
+      .map(id => db.prepare('SELECT * FROM users WHERE id = ? AND banned = 0').get(id))
+      .filter(Boolean).map(card);
+    for (const id of onlineUsers.keys()) {
+      toUser(id, 'live:update', { users: users.filter(u => u.id !== id && !isBlocked(id, u.id)) });
+    }
+  }, 300);
+}
+
+function withReactions(messages) {
+  const q = db.prepare('SELECT emoji, COUNT(*) AS n FROM reactions WHERE message_id = ? GROUP BY emoji');
+  return messages.map(m => ({ ...m, reactions: q.all(m.id) }));
+}
+
+const pendingGameInvites = new Map(); // shared by all sockets
 
 // ---------- auth routes ----------
 app.post('/api/register', (req, res) => {
@@ -115,7 +167,7 @@ app.post('/api/register', (req, res) => {
     if (password.length < 4) {
       return res.status(400).json({ error: 'Password must be at least 4 characters' });
     }
-    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    const existing = findUser(username);
     if (existing) return res.status(400).json({ error: 'Username already taken' });
 
     const colors = ['#6b8aff', '#ff6b8a', '#6bffb0', '#ffb06b', '#b06bff', '#ff6b6b', '#6bd4ff'];
@@ -141,7 +193,7 @@ app.post('/api/login', (req, res) => {
   try {
     const { username, password } = req.body || {};
     if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
-    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+    const user = findUser(username);
     if (!user || !bcrypt.compareSync(password, user.password)) {
       return res.status(400).json({ error: 'Invalid username or password' });
     }
@@ -156,7 +208,8 @@ app.post('/api/login', (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  const sid = req.session.id;
+  req.session.destroy(() => { io.in(`s:${sid}`).disconnectSockets(true); res.json({ ok: true }); });
 });
 
 app.get('/api/me', (req, res) => {
@@ -176,7 +229,8 @@ app.patch('/api/me', requireAuth, (req, res) => {
       gender = COALESCE(?, gender),
       avatar_color = COALESCE(?, avatar_color)
     WHERE id = ?
-  `).run(displayName || null, bio ?? null, interests ?? null, gender || null, avatarColor || null, req.user.id);
+  `).run(displayName || null, bio ?? null, interests ?? null, gender || null, /^#[0-9a-f]{6}$/i.test(avatarColor) ? avatarColor : null, req.user.id);
+  broadcastLive();
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: publicUser(user) });
 });
@@ -193,25 +247,24 @@ app.post('/api/me/avatar', requireAuth, (req, res) => {
 });
 
 // ---------- stats ----------
-app.get('/api/stats', (req, res) => {
-  res.json({
-    online: onlineUsers.size,
-    chatting: roomsCount(),
-    waiting: queueSize(),
-    messagesSent: getStat('messages_sent'),
-    gamesPlayed: getStat('games_played'),
-    friendsMade: getStat('friends_made')
-  });
-});
+app.get('/api/stats', (req, res) => res.json(statsPayload()));
 
 // ---------- friends ----------
 app.get('/api/friends', requireAuth, (req, res) => {
-  const rows = db.prepare(`
-    SELECT u.* FROM friendships f
-    JOIN users u ON u.id = CASE WHEN f.user_id = ? THEN f.friend_id ELSE f.user_id END
-    WHERE (f.user_id = ? OR f.friend_id = ?) AND f.status = 'accepted'
-  `).all(req.user.id, req.user.id, req.user.id);
-  const friends = rows.map(u => ({ ...publicUser(u), online: isOnline(u.id) }));
+  const me = req.user.id;
+  const friendIds = db.prepare(`
+    SELECT CASE WHEN user_id = ? THEN friend_id ELSE user_id END AS id FROM friendships
+    WHERE (user_id = ? OR friend_id = ?) AND status = 'accepted'
+  `).all(me, me, me).map(r => r.id);
+  const chatIds = db.prepare('SELECT DISTINCT room FROM messages WHERE room LIKE ? OR room LIKE ?')
+    .all(`dm-${me}-%`, `dm-%-${me}`)
+    .map(r => r.room.split('-').slice(1).map(Number).find(id => id !== me));
+  const unread = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE room = ? AND user_id = ? AND read_at IS NULL');
+  const friends = [...new Set([...friendIds, ...chatIds])]
+    .filter(id => id && !isBlocked(me, id))
+    .map(id => db.prepare('SELECT * FROM users WHERE id = ?').get(id)).filter(Boolean)
+    .map(u => ({ ...card(u), isFriend: friendIds.includes(u.id),
+      unread: unread.get(`dm-${Math.min(me, u.id)}-${Math.max(me, u.id)}`, u.id).n }));
   res.json({ friends });
 });
 
@@ -227,22 +280,27 @@ app.get('/api/friends/requests', requireAuth, (req, res) => {
 app.post('/api/friends/request', requireAuth, (req, res) => {
   const { username } = req.body || {};
   if (!username) return res.status(400).json({ error: 'Username required' });
-  const target = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  const target = findUser(username);
   if (!target) return res.status(404).json({ error: 'User not found' });
+  if (isBlocked(req.user.id, target.id)) return res.status(404).json({ error: 'User not found' });
   if (target.id === req.user.id) return res.status(400).json({ error: "You can't friend yourself" });
 
   const existing = db.prepare(`
     SELECT * FROM friendships
     WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)
   `).get(req.user.id, target.id, target.id, req.user.id);
-  if (existing) return res.status(400).json({ error: 'Friend request already exists' });
+  if (existing && existing.status === 'pending' && existing.user_id === target.id) {
+    db.prepare("UPDATE friendships SET status = 'accepted' WHERE id = ?").run(existing.id);
+    bumpStat('friends_made'); broadcastStats();
+    toUser(target.id, 'friends:changed'); toUser(req.user.id, 'friends:changed');
+    return res.json({ ok: true, accepted: true });
+  }
+  if (existing) return res.status(400).json({ error: existing.status === 'accepted' ? 'Already friends' : 'Request already sent' });
 
   db.prepare('INSERT INTO friendships (user_id, friend_id, status) VALUES (?, ?, \'pending\')')
     .run(req.user.id, target.id);
 
-  for (const sid of (onlineUsers.get(target.id) || [])) {
-    io.to(sid).emit('friend:request');
-  }
+  toUser(target.id, 'friend:request');
   res.json({ ok: true });
 });
 
@@ -257,6 +315,7 @@ app.post('/api/friends/respond', requireAuth, (req, res) => {
   } else {
     db.prepare('DELETE FROM friendships WHERE id = ?').run(reqId);
   }
+  toUser(fr.user_id, 'friends:changed'); toUser(req.user.id, 'friends:changed');
   res.json({ ok: true });
 });
 
@@ -264,9 +323,10 @@ app.post('/api/friends/respond', requireAuth, (req, res) => {
 const VALID_GAMES = ['reaction', 'memory', 'guess', 'typing'];
 app.get('/api/leaderboard/:game', (req, res) => {
   const game = req.params.game;
-  if (!VALID_GAMES.includes(game)) return res.status(400).json({ error: 'Invalid game' });
+  const live = ['rps', 'tictactoe', 'connect4', 'ludo'].includes(game);
+  if (!live && !VALID_GAMES.includes(game)) return res.status(400).json({ error: 'Invalid game' });
   const rows = db.prepare(`
-    SELECT u.username, u.display_name, u.avatar_color, u.avatar_url, MAX(g.score) AS best
+    SELECT u.username, u.display_name, u.avatar_color, u.avatar_url, ${live ? 'SUM' : 'MAX'}(g.score) AS best
     FROM game_scores g JOIN users u ON u.id = g.user_id
     WHERE g.game = ?
     GROUP BY g.user_id
@@ -282,8 +342,7 @@ app.post('/api/game/score', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Invalid score submission' });
   }
   db.prepare('INSERT INTO game_scores (user_id, game, score) VALUES (?, ?, ?)').run(req.user.id, game, score);
-  bumpStat('games_played');
-  broadcastStats();
+  io.emit('leaderboard:update', { game });
   res.json({ ok: true });
 });
 
@@ -319,6 +378,12 @@ function userSnapshot(userId) {
 
 io.on('connection', (socket) => {
   const userId = socket.userId;
+  const rawOn = socket.on.bind(socket);
+  // a bad or empty payload must never crash the server
+  socket.on = (event, fn) => rawOn(event, (data, ack) => {
+    try { fn(data || {}, typeof ack === 'function' ? ack : () => {}); } catch (e) { console.error(event, e); }
+  });
+  socket.join([`u:${userId}`, `s:${socket.request.session.id}`]);
 
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
   onlineUsers.get(userId).add(socket.id);
@@ -328,13 +393,14 @@ io.on('connection', (socket) => {
     io.emit('presence:update', { userId, online: true });
   }
   broadcastStats();
+  broadcastLive();
 
   // ---- lobby ----
   socket.join('lobby');
   const history = db.prepare(`
     SELECT * FROM messages WHERE room = 'lobby' ORDER BY id DESC LIMIT 50
   `).all().reverse();
-  socket.emit('lobby:history', { messages: history });
+  socket.emit('lobby:history', { messages: withReactions(history) });
 
   socket.on('lobby:send', ({ content }) => {
     if (typeof content !== 'string' || !content.trim()) return;
@@ -363,46 +429,83 @@ io.on('connection', (socket) => {
     return !!row;
   }
 
+  const canDm = other => other !== userId && !isBlocked(userId, other) &&
+    !!db.prepare('SELECT 1 FROM users WHERE id = ? AND banned = 0').get(other);
+  const markRead = (room, other) => db.prepare(
+    "UPDATE messages SET read_at = strftime('%s','now') WHERE room = ? AND user_id = ? AND read_at IS NULL").run(room, other);
+
+  socket.on('users:search', ({ q }, ack) => {
+    const term = String(q || '').trim().replace(/^@/, '').slice(0, 30).replace(/[\\%_]/g, '\\$&');
+    if (!term) return ack([]);
+    const rows = db.prepare(`
+      SELECT * FROM users WHERE banned = 0 AND id != ?
+        AND (username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
+      ORDER BY username LIKE ? ESCAPE '\\' DESC, username LIMIT 20
+    `).all(userId, `%${term}%`, `%${term}%`, `${term}%`);
+    ack(rows.filter(u => !isBlocked(userId, u.id)).map(card));
+  });
+  socket.on('live:get', () => broadcastLive());
+
   socket.on('dm:history', ({ withUserId }) => {
     withUserId = +withUserId;
-    if (!withUserId || !areFriends(userId, withUserId)) return;
+    if (!withUserId || !canDm(withUserId)) return;
     const room = dmRoomName(userId, withUserId);
-    socket.join(room);
-    const messages = db.prepare(`
-      SELECT * FROM messages WHERE room = ? ORDER BY id DESC LIMIT 50
-    `).all(room).reverse();
-    socket.emit('dm:history', { withUserId, messages });
+    markRead(room, withUserId);
+    const messages = db.prepare('SELECT * FROM messages WHERE room = ? ORDER BY id DESC LIMIT 50').all(room).reverse();
+    socket.emit('dm:history', { withUserId, messages: withReactions(messages) });
   });
+  socket.on('dm:read', ({ withUserId }) => markRead(dmRoomName(userId, +withUserId), +withUserId));
 
   socket.on('dm:send', ({ toUserId, content }) => {
     toUserId = +toUserId;
     if (!toUserId || typeof content !== 'string' || !content.trim()) return;
-    if (!areFriends(userId, toUserId)) return;
+    if (!canDm(toUserId)) return socket.emit('dm:error', { message: "You can't message this user" });
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     if (!user || user.banned) return;
     const room = dmRoomName(userId, toUserId);
-    const trimmed = content.slice(0, 1000);
     const info = db.prepare(`
       INSERT INTO messages (room, user_id, username, avatar_color, avatar_url, content)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(room, userId, user.username, user.avatar_color, user.avatar_url, trimmed);
+    `).run(room, userId, user.username, user.avatar_color, user.avatar_url, content.slice(0, 1000));
     const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
-    socket.join(room);
-    io.to(room).emit('dm:message', msg);
-    for (const sid of (onlineUsers.get(toUserId) || [])) {
-      io.sockets.sockets.get(sid)?.join(room);
-    }
-    io.to(room).emit('dm:message', msg);
+    io.to([`u:${userId}`, `u:${toUserId}`]).emit('dm:message', msg); // exactly once
     bumpStat('messages_sent');
     broadcastStats();
   });
 
   socket.on('dm:typing', ({ toUserId }) => {
-    toUserId = +toUserId;
-    if (!toUserId) return;
-    for (const sid of (onlineUsers.get(toUserId) || [])) {
-      io.to(sid).emit('dm:typing', { fromUserId: userId });
+    if (canDm(+toUserId)) toUser(+toUserId, 'dm:typing', { fromUserId: userId });
+  });
+
+  socket.on('user:block', ({ targetId }) => {
+    targetId = +targetId;
+    if (!targetId || targetId === userId) return;
+    db.prepare('INSERT OR IGNORE INTO blocks (user_id, blocked_user_id) VALUES (?, ?)').run(userId, targetId);
+    toUser(userId, 'friends:changed'); toUser(targetId, 'friends:changed');
+    broadcastLive();
+  });
+
+  // ---- reactions (toggle, shared by everyone in the chat) ----
+  socket.on('react', ({ scope, msgId, emoji, roomId }) => {
+    if (!['❤️', '😂', '🔥', '👍'].includes(emoji)) return;
+    if (scope === 'random') {
+      const room = getRoom(roomId);
+      if (!room || (room.a.socketId !== socket.id && room.b.socketId !== socket.id)) return;
+      room.reactions = room.reactions || {};
+      const byEmoji = room.reactions[msgId] = room.reactions[msgId] || {};
+      const set = byEmoji[emoji] = byEmoji[emoji] || new Set();
+      set.has(userId) ? set.delete(userId) : set.add(userId);
+      const reactions = Object.entries(byEmoji).map(([e, s]) => ({ emoji: e, n: s.size }));
+      return io.to(roomId).emit('reaction:update', { msgId, reactions });
     }
+    const m = db.prepare('SELECT id, room FROM messages WHERE id = ?').get(+msgId);
+    if (!m) return;
+    const ids = m.room === 'lobby' ? null : m.room.split('-').slice(1).map(Number);
+    if (ids && !ids.includes(userId)) return;
+    const gone = db.prepare('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').run(m.id, userId, emoji);
+    if (!gone.changes) db.prepare('INSERT INTO reactions (message_id, user_id, emoji) VALUES (?, ?, ?)').run(m.id, userId, emoji);
+    const data = { msgId: m.id, reactions: withReactions([m])[0].reactions };
+    (ids ? io.to(ids.map(i => `u:${i}`)) : io.to('lobby')).emit('reaction:update', data);
   });
 
   // ---- random matchmaking ----
@@ -415,7 +518,8 @@ io.on('connection', (socket) => {
       interests: interests || user.interests || '',
       gender: gender || ''
     };
-    const match = joinQueue(entry);
+    if (findRoomBySocket(socket.id)) return;
+    const match = joinQueue(entry, (a, b) => !isBlocked(a, b));
     if (match) {
       const { roomId, a, b } = match;
       const otherSocket = a.socketId === socket.id ? b : a;
@@ -447,6 +551,7 @@ io.on('connection', (socket) => {
     if (!inRoom) return;
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     const msg = {
+      id: `r${Date.now()}${Math.floor(Math.random() * 1e6)}`,
       roomId,
       userId,
       displayName: user.display_name,
@@ -498,8 +603,6 @@ io.on('connection', (socket) => {
   });
 
   // ---- 1v1 games ----
-  const pendingGameInvites = new Map(); // inviteKey -> { fromUserId, toUserId, gameType }
-
   socket.on('game:invite', ({ toUserId, gameType }) => {
     toUserId = +toUserId;
     const validGames = ['tictactoe', 'connect4', 'rps', 'ludo'];
@@ -562,19 +665,27 @@ io.on('connection', (socket) => {
   socket.on('game:move', ({ roomId, move }) => {
     const g = getGame(roomId);
     if (!g) { socket.emit('game:error', { message: 'Game not found' }); return; }
-    const playerIds = g.players.map(p => p.id);
+    const playerIds = g.players;
     const playerIdx = playerIds.indexOf(userId);
     if (playerIdx === -1) { socket.emit('game:error', { message: 'Not your game' }); return; }
     const result = makeMove(roomId, playerIdx, move || {});
     if (result.error) { socket.emit('game:error', { message: result.error }); return; }
     if (g.ended) {
+      if (g.winner >= 0) {
+        db.prepare('INSERT INTO game_scores (user_id, game, score) VALUES (?, ?, 1)').run(playerIds[g.winner], g.type);
+        io.emit('leaderboard:update', { game: g.type });
+      }
       bumpStat('games_played');
       broadcastStats();
     }
     for (let i = 0; i < 2; i++) {
       const pid = playerIds[i];
       for (const sid of (onlineUsers.get(pid) || [])) {
-        io.to(sid).emit('game:state', { roomId, state: g, myIdx: i });
+        // hide the opponent's rock/paper/scissors pick until both have chosen
+        const state = g.type === 'rps' && !g.ended
+          ? { ...g, meta: { ...g.meta, picks: g.meta.picks.map((p, j) => (j === i ? p : null)) } }
+          : g;
+        io.to(sid).emit('game:state', { roomId, state: { ...state, players: playerIds.map(userSnapshot) }, myIdx: i });
       }
     }
   });
@@ -582,7 +693,8 @@ io.on('connection', (socket) => {
   socket.on('game:leave', ({ roomId }) => {
     const g = getGame(roomId);
     if (!g) return;
-    const playerIds = g.players.map(p => p.id);
+    const playerIds = g.players;
+    if (!playerIds.includes(userId)) return;
     endGame(roomId);
     socket.leave(roomId);
     for (const pid of playerIds) {
@@ -605,9 +717,14 @@ io.on('connection', (socket) => {
       if (set.size === 0) {
         onlineUsers.delete(userId);
         io.emit('presence:update', { userId, online: false });
+        for (const [roomId, g] of gamesOf(userId)) {
+          endGame(roomId);
+          g.players.filter(p => p !== userId).forEach(p => toUser(p, 'game:partner-left', { roomId }));
+        }
       }
     }
     broadcastStats();
+    broadcastLive();
   });
 });
 

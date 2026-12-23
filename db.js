@@ -90,4 +90,10 @@ db.exec(`
   INSERT OR IGNORE INTO stats (key, value) VALUES ('friends_made', 0);
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS reactions (message_id INTEGER, user_id INTEGER, emoji TEXT, UNIQUE(message_id, user_id, emoji));
+  CREATE TABLE IF NOT EXISTS sessions (sid TEXT PRIMARY KEY, data TEXT, expires INTEGER);
+  CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
+`);
+
 module.exports = db;

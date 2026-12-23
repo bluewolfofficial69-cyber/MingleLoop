@@ -136,4 +136,6 @@ function rpsResult(a, b) {
   return 1;
 }
 
-module.exports = { createGameRoom, getGame, endGame, makeMove };
+function gamesOf(userId) { return [...gameRooms].filter(([, g]) => g.players.includes(userId)); }
+
+module.exports = { gamesOf, createGameRoom, getGame, endGame, makeMove };
