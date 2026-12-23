@@ -818,3 +818,14 @@ button { font-family: inherit; }
   .sticker-item { font-size: 26px; }
   .sticker-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* search + live */
+.friends-layout { position: relative; }
+.search-results { max-height: 45%; overflow-y: auto; flex-shrink: 0; border-bottom: 1px solid var(--border); }
+.search-results:empty { display: none; }
+.live-list { flex: 1; overflow-y: auto; }
+.user-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.user-row .info { flex: 1; min-width: 0; overflow: hidden; }
+.user-row button { padding: 8px 12px; width: auto; margin: 0; flex-shrink: 0; }
+.unread { margin-left: auto; background: var(--success); color: #000; border-radius: 20px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+.empty { color: var(--text-mute); font-size: 13px; padding: 16px; }

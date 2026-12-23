@@ -6,6 +6,7 @@
   let currentDmFriend = null;
   let currentRandomRoom = null;
   let pendingInvite = null;
+  let liveUsers = [], contacts = [], requestCount = 0;
   let currentGameRoomId = null;
   let lastStickerContext = null; // { target: 'random'|'lobby'|'dm', toUserId?, roomId? }
 
@@ -73,6 +74,7 @@
     refreshStats();
   }
 
+
   function updateProfileUI() {
     const initial = (me.displayName[0] || '?').toUpperCase();
     ['#sideAvatar', '#profAvatar', '#mobileAvatar'].forEach(sel => {
@@ -104,6 +106,8 @@
       $(`#view-${btn.dataset.view}`).classList.add('active');
       $('#mobileTitle').textContent = btn.querySelector('span').textContent;
       closeMobileSidebar();
+      if (btn.dataset.view === 'live') socket.emit('live:get');
+      if (btn.dataset.view === 'friends' && currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
       if (btn.dataset.view === 'leaderboard') loadLeaderboard($('.lb-tab.active').dataset.game);
     };
   });
@@ -120,8 +124,9 @@
 
   // ========== STATS ==========
   async function refreshStats() {
-    const res = await fetch('/api/stats');
-    const s = await res.json();
+    applyStats(await (await fetch('/api/stats')).json());
+  }
+  function applyStats(s) {
     $('#statOnline').textContent = s.online;
     $('#statChatting').textContent = s.chatting;
     $('#statWaiting').textContent = s.waiting;
@@ -134,8 +139,32 @@
   // ========== SOCKET ==========
   function connectSocket() {
     socket = io();
-    socket.on('stats:update', refreshStats);
+    socket.on('stats:update', applyStats);
+    socket.on('connect', () => {
+      loadFriends(); loadFriendRequests();
+      if (currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
+    });
+    socket.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect') return location.reload();
+      showRandomState('idle'); currentRandomRoom = null;
+      toast('Connection lost. Reconnecting...');
+    });
+    socket.on('live:update', ({ users }) => { liveUsers = users; renderLive(); });
+    socket.on('friends:changed', () => { loadFriends(); loadFriendRequests(); });
+    socket.on('leaderboard:update', ({ game }) => {
+      if ($('.lb-tab.active').dataset.game === game) loadLeaderboard(game);
+    });
+    socket.on('reaction:update', ({ msgId, reactions }) => {
+      $$(`.msg-reactions[data-msg-id="${msgId}"]`).forEach(box => paintReactions(box, reactions));
+    });
+    socket.on('dm:error', ({ message }) => toast(message));
     socket.on('presence:update', ({ userId, online }) => {
+      const c = contacts.find(x => x.id === userId);
+      if (c) c.online = online;
+      if (currentDmFriend && currentDmFriend.id === userId) {
+        currentDmFriend.online = online;
+        $('#dmStatus').textContent = online ? 'Online' : 'Offline';
+      }
       const friendItem = $(`.friend-item[data-user-id="${userId}"]`);
       if (friendItem) {
         const dot = friendItem.querySelector('.online-dot');
@@ -157,16 +186,21 @@
     });
 
     socket.on('dm:message', (msg) => {
-      if (currentDmFriend && (
-        msg.user_id === currentDmFriend.id || msg.user_id === me.id)) {
-        renderDmMessage(msg);
+      const open = currentDmFriend && msg.room === `dm-${Math.min(me.id, currentDmFriend.id)}-${Math.max(me.id, currentDmFriend.id)}`;
+      const visible = open && $('#view-friends').classList.contains('active');
+      if (open) renderDmMessage(msg);
+      if (msg.user_id !== me.id) {
+        if (visible) socket.emit('dm:read', { withUserId: msg.user_id });
+        else toast(`New message from @${msg.username}`);
       }
+      if (!contacts.some(c => msg.room.split('-').includes(String(c.id))) || !visible) loadFriends();
     });
     socket.on('dm:history', ({ withUserId, messages }) => {
       if (currentDmFriend && currentDmFriend.id === withUserId) {
         const box = $('#dmMessages'); box.innerHTML = '';
         messages.forEach(renderDmMessage);
         box.scrollTop = box.scrollHeight;
+        loadFriends();
       }
     });
     socket.on('dm:typing', ({ fromUserId }) => {
@@ -297,7 +331,7 @@
       : `<div class="msg-avatar" style="background:${msg.avatarColor}">${msg.displayName[0].toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const body = isSticker
-      ? `<div class="msg-sticker">${msg.content.replace('::sticker::', '')}</div>`
+      ? `<div class="msg-sticker">${escapeHtml(msg.content.replace('::sticker::', ''))}</div>`
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
       ${av}
@@ -323,7 +357,7 @@
       : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const body = isSticker
-      ? `<div class="msg-sticker">${msg.content.replace('::sticker::', '')}</div>`
+      ? `<div class="msg-sticker">${escapeHtml(msg.content.replace('::sticker::', ''))}</div>`
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
       ${av}
@@ -345,41 +379,100 @@
     inp.value = '';
   };
 
-  // ========== FRIENDS ==========
+  // ========== FRIENDS / FIND / LIVE ==========
+  function avatarHtml(u) {
+    const inner = u.avatarUrl ? `<img src="${escapeHtml(u.avatarUrl)}" alt=""/>` : escapeHtml((u.displayName[0] || '?').toUpperCase());
+    return `<div class="avatar small" style="background:${escapeHtml(u.avatarColor)}">${inner}</div>`;
+  }
+  function userRow(u) {
+    const el = document.createElement('div');
+    el.className = 'user-row';
+    const isFriend = contacts.some(c => c.id === u.id && c.isFriend);
+    el.innerHTML = `${avatarHtml(u)}
+      <div class="info"><div class="friend-name">${escapeHtml(u.displayName)}</div>
+      <div class="friend-status">${u.online ? '🟢' : '⚪'} @${escapeHtml(u.username)}${u.interests ? ' · ' + escapeHtml(u.interests) : ''}</div></div>
+      <button class="btn-primary chat">Chat</button>
+      ${isFriend ? '' : '<button class="btn-ghost add" title="Add friend"><i class="fas fa-user-plus"></i></button>'}`;
+    el.querySelector('.chat').onclick = () => startChat(u);
+    const add = el.querySelector('.add');
+    if (add) add.onclick = () => addFriend(u.username);
+    return el;
+  }
+  function renderLive() {
+    const list = $('#liveList'); list.innerHTML = '';
+    if (!liveUsers.length) list.innerHTML = '<p class="empty">Nobody else is online right now. This list updates by itself.</p>';
+    liveUsers.forEach(u => list.appendChild(userRow(u)));
+  }
+  $('#surpriseBtn').onclick = () => {
+    if (!liveUsers.length) return toast('Nobody else is online yet');
+    startChat(liveUsers[Math.floor(Math.random() * liveUsers.length)]);
+  };
+  function startChat(u) {
+    $('.nav-item[data-view="friends"]').click();
+    $('#addFriendInput').value = ''; $('#searchResults').innerHTML = '';
+    openDm(u);
+  }
+
+  let searchTimer = null;
+  function runSearch() {
+    const q = $('#addFriendInput').value.trim();
+    const box = $('#searchResults');
+    if (!q || !socket) { box.innerHTML = ''; return; }
+    socket.emit('users:search', { q }, (users) => {
+      if (q !== $('#addFriendInput').value.trim()) return;
+      box.innerHTML = users.length ? '' : '<p class="empty">No user found</p>';
+      users.forEach(u => box.appendChild(userRow(u)));
+    });
+  }
+  $('#addFriendInput').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
+  $('#addFriendForm').onsubmit = (e) => { e.preventDefault(); runSearch(); };
+  async function addFriend(username) {
+    const res = await fetch('/api/friends/request', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username })
+    });
+    const data = await res.json();
+    toast(!res.ok ? (data.error || 'Failed') : data.accepted ? 'You are now friends!' : 'Friend request sent!');
+  }
+
   async function loadFriends() {
     const res = await fetch('/api/friends');
-    const data = await res.json();
+    if (!res.ok) return;
+    contacts = (await res.json()).friends;
     const list = $('#friendsList'); list.innerHTML = '';
-    if (!data.friends.length) {
-      list.innerHTML = '<p style="color:var(--text-mute);font-size:13px;padding:12px;">No friends yet. Add one above!</p>';
-      return;
-    }
-    data.friends.forEach(f => {
+    if (!contacts.length) list.innerHTML = '<p class="empty">No chats yet. Find a username above or open Live.</p>';
+    contacts.forEach(f => {
       const el = document.createElement('div');
-      el.className = 'friend-item';
+      el.className = 'friend-item' + (currentDmFriend && currentDmFriend.id === f.id ? ' active' : '');
       el.dataset.userId = f.id;
-      const av = f.avatarUrl
-        ? `<div class="avatar small" style="background:${f.avatarColor}"><img src="${f.avatarUrl}"/><span class="online-dot ${f.online ? 'online' : ''}"></span></div>`
-        : `<div class="avatar small" style="background:${f.avatarColor}">${f.displayName[0].toUpperCase()}<span class="online-dot ${f.online ? 'online' : ''}"></span></div>`;
-      el.innerHTML = `
-        ${av}
-        <div>
-          <div class="friend-name">${escapeHtml(f.displayName)}</div>
-          <div class="friend-status">${f.online ? 'Online' : 'Offline'}</div>
-        </div>`;
+      el.innerHTML = `${avatarHtml(f).replace(/<\/div>$/, `<span class="online-dot ${f.online ? 'online' : ''}"></span></div>`)}
+        <div><div class="friend-name">${escapeHtml(f.displayName)}</div>
+        <div class="friend-status">${f.online ? 'Online' : 'Offline'}</div></div>
+        ${f.unread ? `<span class="unread">${f.unread}</span>` : ''}`;
       el.onclick = () => openDm(f);
       list.appendChild(el);
     });
+    updateBadge();
+    renderLive();
   }
+  function updateBadge() {
+    const n = requestCount + contacts.reduce((sum, c) => sum + c.unread, 0);
+    $('#friendReqBadge').textContent = n || '';
+    $('#friendReqBadge').classList.toggle('show', n > 0);
+  }
+  $('#dmBlockBtn').onclick = () => {
+    if (!currentDmFriend || !confirm(`Block ${currentDmFriend.displayName}?`)) return;
+    socket.emit('user:block', { targetId: currentDmFriend.id });
+    currentDmFriend = null;
+    $('#dmChat').classList.add('hidden'); $('#dmEmpty').classList.remove('hidden');
+    $('.dm-pane').classList.remove('mobile-active');
+  };
 
   async function loadFriendRequests() {
     const res = await fetch('/api/friends/requests');
     const data = await res.json();
-    const badge = $('#friendReqBadge');
-    if (data.incoming.length) {
-      badge.textContent = data.incoming.length;
-      badge.classList.add('show');
-    } else badge.classList.remove('show');
+    requestCount = data.incoming.length;
+    updateBadge();
     const box = $('#friendRequests'); box.innerHTML = '';
     data.incoming.forEach(r => {
       const el = document.createElement('div');
@@ -404,20 +497,6 @@
     });
     loadFriendRequests(); loadFriends();
   }
-  $('#addFriendForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const username = $('#addFriendInput').value.trim();
-    if (!username) return;
-    const res = await fetch('/api/friends/request', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username })
-    });
-    const data = await res.json();
-    if (!res.ok) { toast(data.error || 'Failed'); return; }
-    toast('Friend request sent!');
-    $('#addFriendInput').value = '';
-  };
-
   function openDm(friend) {
     currentDmFriend = friend;
     $$('.friend-item').forEach(el => el.classList.toggle('active', +el.dataset.userId === friend.id));
@@ -461,7 +540,7 @@
       : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const body = isSticker
-      ? `<div class="msg-sticker">${msg.content.replace('::sticker::', '')}</div>`
+      ? `<div class="msg-sticker">${escapeHtml(msg.content.replace('::sticker::', ''))}</div>`
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
       ${av}
@@ -544,7 +623,7 @@
     $('#stickerModal').classList.add('hidden');
   }
 
-  // ========== REACTIONS (local visual only) ==========
+  // ========== REACTIONS (live, stored on server) ==========
   function buildReactionTrigger(msg) {
     const id = msg.id || `${msg.createdAt}-${msg.userId}`;
     return `
@@ -557,42 +636,16 @@
       <div class="msg-reactions" data-msg-id="${id}"></div>
     `;
   }
-  function bindReactionTrigger(el, msg, room) {
-    const trigger = el.querySelector('.reaction-trigger');
-    const reactionsBox = el.querySelector('.msg-reactions');
-    if (!trigger || !reactionsBox) return;
-    const id = trigger.dataset.msgId;
-    // local storage keyed by message
-    const storageKey = `reactions:${room}:${id}`;
-    let stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
-    renderReactions();
-    trigger.querySelectorAll('button').forEach(btn => {
-      btn.onclick = () => {
-        const emoji = btn.dataset.emoji;
-        if (!stored[emoji]) stored[emoji] = 0;
-        stored[emoji]++;
-        localStorage.setItem(storageKey, JSON.stringify(stored));
-        renderReactions();
-        // playful animation
-        btn.style.transform = 'scale(1.6)';
-        setTimeout(() => btn.style.transform = '', 200);
-      };
-    });
-    function renderReactions() {
-      reactionsBox.innerHTML = '';
-      Object.entries(stored).forEach(([emoji, count]) => {
-        if (!count) return;
-        const pill = document.createElement('span');
-        pill.className = 'reaction-pill';
-        pill.innerHTML = `${emoji} <span class="count">${count}</span>`;
-        pill.onclick = () => {
-          stored[emoji] = Math.max(0, (stored[emoji] || 0) + 1);
-          localStorage.setItem(storageKey, JSON.stringify(stored));
-          renderReactions();
-        };
-        reactionsBox.appendChild(pill);
-      });
-    }
+  function paintReactions(box, reactions) {
+    box.innerHTML = reactions.filter(r => r.n).map(r =>
+      `<span class="reaction-pill" data-emoji="${r.emoji}">${r.emoji} <span class="count">${r.n}</span></span>`).join('');
+  }
+  function bindReactionTrigger(el, msg, scope) {
+    const box = el.querySelector('.msg-reactions');
+    const send = (emoji) => socket.emit('react', { scope, msgId: msg.id, emoji, roomId: currentRandomRoom });
+    el.querySelectorAll('.reaction-trigger button').forEach(b => b.onclick = () => send(b.dataset.emoji));
+    box.onclick = (e) => { const p = e.target.closest('.reaction-pill'); if (p) send(p.dataset.emoji); };
+    paintReactions(box, msg.reactions || []);
   }
 
   // ========== PLAYFUL CHAT (BANGLA) ==========
@@ -777,7 +830,6 @@
         return;
       }
       socket.emit('game:invite', { toUserId: currentDmFriend.id, gameType: name });
-      toast(`Invite sent to ${currentDmFriend.displayName}`);
       return;
     }
     $('#gameModal').classList.remove('hidden');
@@ -983,7 +1035,7 @@
             <div style="font-weight:700">${pos[myIdx]}</div>
           </div>
           <div class="ludo-lane">
-            <div class="ludo-token" style="left:${pos[myIdx] * 2}%;background:${meP.avatarColor}">🎯</div>
+            <div class="ludo-token" style="left:${Math.min(pos[myIdx] * 2, 100)}%;background:${meP.avatarColor}">🎯</div>
           </div>
         </div>
         <div class="ludo-track">
@@ -992,7 +1044,7 @@
             <div style="font-weight:700">${pos[1 - myIdx]}</div>
           </div>
           <div class="ludo-lane">
-            <div class="ludo-token" style="left:${pos[1 - myIdx] * 2}%;background:${oppP.avatarColor}">🎯</div>
+            <div class="ludo-token" style="left:${Math.min(pos[1 - myIdx] * 2, 100)}%;background:${oppP.avatarColor}">🎯</div>
           </div>
         </div>
         ${myTurn ? `<button class="game-btn" id="rollDiceBtn">🎲 Roll dice</button>` : '<p style="color:var(--text-dim)">Waiting for opponent...</p>'}

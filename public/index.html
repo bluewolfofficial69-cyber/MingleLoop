@@ -70,6 +70,7 @@
     </div>
     <nav class="nav">
       <button class="nav-item active" data-view="random"><i class="fas fa-shuffle"></i><span>Random Chat</span></button>
+      <button class="nav-item" data-view="live"><i class="fas fa-signal"></i><span>Live</span></button>
       <button class="nav-item" data-view="lobby"><i class="fas fa-globe"></i><span>Lobby</span></button>
       <button class="nav-item" data-view="friends"><i class="fas fa-comment-dots"></i><span>Messenger</span><span class="badge" id="friendReqBadge"></span></button>
       <button class="nav-item" data-view="games"><i class="fas fa-gamepad"></i><span>Games</span></button>
@@ -139,6 +140,15 @@
       </div>
     </section>
 
+    <!-- LIVE -->
+    <section class="view" id="view-live">
+      <div class="chat-header">
+        <h2><i class="fas fa-signal"></i> Online now</h2>
+        <button class="btn-primary" id="surpriseBtn">Chat with someone</button>
+      </div>
+      <div class="live-list" id="liveList"></div>
+    </section>
+
     <!-- LOBBY -->
     <section class="view" id="view-lobby">
       <div class="chat-header">
@@ -158,10 +168,11 @@
       <div class="chat-header">
         <h2><i class="fas fa-comment-dots"></i> Messenger</h2>
         <form class="add-friend" id="addFriendForm">
-          <input type="text" id="addFriendInput" placeholder="Add by username" />
-          <button type="submit"><i class="fas fa-user-plus"></i></button>
+          <input type="text" id="addFriendInput" placeholder="Find username..." autocomplete="off" autocapitalize="none" />
+          <button type="submit"><i class="fas fa-magnifying-glass"></i></button>
         </form>
       </div>
+      <div class="search-results" id="searchResults"></div>
       <div class="friends-layout">
         <div class="friends-list" id="friendsList"></div>
         <div class="dm-pane">
@@ -180,6 +191,7 @@
               <div class="dm-actions">
                 <button class="icon-btn" id="dmBackBtn" title="Back" style="display:none"><i class="fas fa-arrow-left"></i></button>
                 <button class="icon-btn" id="dmGameBtn" title="Invite to game"><i class="fas fa-gamepad"></i></button>
+                <button class="icon-btn" id="dmBlockBtn" title="Block"><i class="fas fa-ban"></i></button>
                 <button class="icon-btn" id="dmPlayfulBtn" title="Playful chat"><i class="fas fa-dice"></i></button>
               </div>
             </div>
@@ -363,7 +375,7 @@
           <label class="upload-btn"><i class="fas fa-camera"></i> Upload photo
             <input type="file" id="avatarFileInput" accept="image/*" hidden />
           </label>
-          <p class="hint">Max 3MB</p>
+          <p class="hint">Max 5MB</p>
         </div>
       </div>
       <input type="text" id="editDisplayName" placeholder="Display name" />
