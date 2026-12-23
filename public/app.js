@@ -8,7 +8,7 @@
   let pendingInvite = null;
   let liveUsers = [], contacts = [], requestCount = 0;
   let currentGameRoomId = null;
-  let lastStickerContext = null; // { target: 'random'|'lobby'|'dm', toUserId?, roomId? }
+  let lastStickerContext = null; // { target: 'random'|'dm', toUserId?, roomId? }
 
   // ========== AUTH ==========
   $$('.tab').forEach(tab => {
@@ -106,7 +106,7 @@
       $(`#view-${btn.dataset.view}`).classList.add('active');
       $('#mobileTitle').textContent = btn.querySelector('span').textContent;
       closeMobileSidebar();
-      if (btn.dataset.view === 'live') socket.emit('live:get');
+      if (btn.dataset.view === 'friends') socket.emit('live:get');
       if (btn.dataset.view === 'friends' && currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
       if (btn.dataset.view === 'leaderboard') loadLeaderboard($('.lb-tab.active').dataset.game);
     };
@@ -133,7 +133,6 @@
     $('#statMessages').textContent = s.messagesSent.toLocaleString();
     $('#statGames').textContent = s.gamesPlayed.toLocaleString();
     $('#statFriends').textContent = s.friendsMade.toLocaleString();
-    $('#lobbyOnline').textContent = s.online;
   }
 
   // ========== SOCKET ==========
@@ -172,17 +171,6 @@
         const statusEl = friendItem.querySelector('.friend-status');
         if (statusEl) statusEl.textContent = online ? 'Online' : 'Offline';
       }
-    });
-
-    socket.on('lobby:history', ({ messages }) => {
-      const box = $('#lobbyMessages'); box.innerHTML = '';
-      messages.forEach(renderLobbyMessage);
-      box.scrollTop = box.scrollHeight;
-    });
-    socket.on('lobby:message', (msg) => {
-      renderLobbyMessage(msg);
-      const box = $('#lobbyMessages');
-      box.scrollTop = box.scrollHeight;
     });
 
     socket.on('dm:message', (msg) => {
@@ -253,7 +241,7 @@
     socket.on('game:invite-failed', ({ reason }) => toast('Invite failed: ' + reason));
     socket.on('game:invite-received', ({ roomId, gameType, from }) => {
       pendingInvite = { roomId, gameType, inviterId: from.id };
-      $('#inviteNotifText').textContent = `${from.displayName} invites you to ${gameType}`;
+      $('#inviteNotifText').textContent = `${from.displayName} invites you to ${GAMES[gameType]?.[0] || gameType}`;
       $('#inviteNotif').classList.remove('hidden');
     });
     $('#inviteAcceptBtn').onclick = () => {
@@ -331,7 +319,7 @@
       : `<div class="msg-avatar" style="background:${msg.avatarColor}">${msg.displayName[0].toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const body = isSticker
-      ? `<div class="msg-sticker">${escapeHtml(msg.content.replace('::sticker::', ''))}</div>`
+      ? stickerHtml(msg.content)
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
       ${av}
@@ -345,39 +333,6 @@
     bindReactionTrigger(el, msg, 'random');
     box.scrollTop = box.scrollHeight;
   }
-
-  // ========== LOBBY ==========
-  function renderLobbyMessage(msg) {
-    const box = $('#lobbyMessages');
-    const own = msg.user_id === me.id;
-    const el = document.createElement('div');
-    el.className = 'msg' + (own ? ' own' : '');
-    const av = msg.avatar_url
-      ? `<div class="msg-avatar" style="background:${msg.avatar_color}"><img src="${msg.avatar_url}"/></div>`
-      : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
-    const isSticker = msg.content.startsWith('::sticker::');
-    const body = isSticker
-      ? `<div class="msg-sticker">${escapeHtml(msg.content.replace('::sticker::', ''))}</div>`
-      : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
-    el.innerHTML = `
-      ${av}
-      <div class="msg-bubble">
-        <div class="msg-username">${escapeHtml(msg.username)}</div>
-        ${body}
-        <div class="msg-time">${formatTime(msg.created_at)}</div>
-        ${buildReactionTrigger(msg)}
-      </div>`;
-    box.appendChild(el);
-    bindReactionTrigger(el, msg, 'lobby');
-  }
-  $('#lobbyForm').onsubmit = (e) => {
-    e.preventDefault();
-    const inp = $('#lobbyInput');
-    const content = inp.value.trim();
-    if (!content || !socket) return;
-    socket.emit('lobby:send', { content });
-    inp.value = '';
-  };
 
   // ========== FRIENDS / FIND / LIVE ==========
   function avatarHtml(u) {
@@ -400,9 +355,22 @@
   }
   function renderLive() {
     const list = $('#liveList'); list.innerHTML = '';
-    if (!liveUsers.length) list.innerHTML = '<p class="empty">Nobody else is online right now. This list updates by itself.</p>';
-    liveUsers.forEach(u => list.appendChild(userRow(u)));
+    if (!liveUsers.length) list.innerHTML = '<p class="empty">No one else is online right now</p>';
+    liveUsers.forEach(u => {
+      const el = document.createElement('button');
+      el.className = 'bubble';
+      el.innerHTML = `${avatarHtml(u)}<small>${escapeHtml(u.displayName)}</small>`;
+      el.onclick = () => startChat(u);
+      list.appendChild(el);
+    });
   }
+  function showPane(p) {
+    $$('.seg-btn').forEach(x => x.classList.toggle('active', x.dataset.pane === p));
+    $('#view-friends').classList.toggle('gaming', p === 'games');
+    $('#gamesPane').classList.toggle('hidden', p !== 'games');
+  }
+  $$('.seg-btn').forEach(x => x.onclick = () => showPane(x.dataset.pane));
+  $('#playGamesBtn').onclick = () => showPane('games');
   $('#surpriseBtn').onclick = () => {
     if (!liveUsers.length) return toast('Nobody else is online yet');
     startChat(liveUsers[Math.floor(Math.random() * liveUsers.length)]);
@@ -410,6 +378,7 @@
   function startChat(u) {
     $('.nav-item[data-view="friends"]').click();
     $('#addFriendInput').value = ''; $('#searchResults').innerHTML = '';
+    showPane('chats');
     openDm(u);
   }
 
@@ -440,7 +409,7 @@
     if (!res.ok) return;
     contacts = (await res.json()).friends;
     const list = $('#friendsList'); list.innerHTML = '';
-    if (!contacts.length) list.innerHTML = '<p class="empty">No chats yet. Find a username above or open Live.</p>';
+    if (!contacts.length) list.innerHTML = '<p class="empty">No chats yet. Find a username above or tap someone online.</p>';
     contacts.forEach(f => {
       const el = document.createElement('div');
       el.className = 'friend-item' + (currentDmFriend && currentDmFriend.id === f.id ? ' active' : '');
@@ -470,6 +439,7 @@
 
   async function loadFriendRequests() {
     const res = await fetch('/api/friends/requests');
+    if (!res.ok) return;
     const data = await res.json();
     requestCount = data.incoming.length;
     updateBadge();
@@ -540,7 +510,7 @@
       : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const body = isSticker
-      ? `<div class="msg-sticker">${escapeHtml(msg.content.replace('::sticker::', ''))}</div>`
+      ? stickerHtml(msg.content)
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
       ${av}
@@ -561,14 +531,18 @@
     sad: ['😢','😭','😔','😞','🥺','😿','💔','😩','😫','😤','😠','😡'],
     funny: ['😂','🤣','😹','🤪','😜','😝','🙃','🤡','👻','💀','🤯','🥴'],
     bangla: ['🇧🇩','🪔','🎋','🍛','🥘','🫖','🛺','🐅','🌺','🎊','🎉','🌙']
+,
+    adult: ['🍻|Drunk texting', '🥴|Wasted AF', '🤬|WTF?!', '🖕|Screw you (with love)', '💩|Bullsh*t', '😈|Bad influence', '🍷|Wine o’clock', '🤮|Hangover from hell', '🙄|No sh*t, Sherlock', '🔥|Hot mess', '💸|Broke as hell', '😏|You wish']
   };
+  STICKERS.funny.push('🐔|Why tho', '🗿|Bruh', '🐸|Not my problem', '🤡|Me, trusting again', '🛌|Adulting? No.', '👀|I saw that');
+  function stickerHtml(content) {
+    const [art, text] = content.replace('::sticker::', '').split('|');
+    return `<div class="msg-sticker">${escapeHtml(art)}${text ? `<b>${escapeHtml(text)}</b>` : ''}</div>`;
+  }
 
   $('#randomStickerBtn').onclick = () => {
     if (!currentRandomRoom) { toast('Start a chat first'); return; }
     openStickerPicker({ target: 'random', roomId: currentRandomRoom });
-  };
-  $('#lobbyStickerBtn').onclick = () => {
-    openStickerPicker({ target: 'lobby' });
   };
   $('#dmStickerBtn').onclick = () => {
     if (!currentDmFriend) { toast('Open a friend chat first'); return; }
@@ -588,20 +562,23 @@
     grid.innerHTML = '';
     let list = [];
     if (currentStickerCat === 'all') {
-      Object.values(STICKERS).forEach(arr => list.push(...arr));
+      Object.entries(STICKERS).forEach(([k, arr]) => { if (k !== 'adult') list.push(...arr); });
     } else {
       list = STICKERS[currentStickerCat] || [];
     }
     list.forEach(emoji => {
       const el = document.createElement('div');
       el.className = 'sticker-item';
-      el.textContent = emoji;
+      const [art, text] = emoji.split('|');
+      el.textContent = art;
+      if (text) { const b = document.createElement('b'); b.textContent = text; el.appendChild(b); }
       el.onclick = () => sendSticker(emoji);
       grid.appendChild(el);
     });
   }
   $$('.sticker-cat').forEach(cat => {
     cat.onclick = () => {
+      if (cat.dataset.cat === 'adult' && !confirm('This pack has swearing and adult humor. Are you 18+?')) return;
       $$('.sticker-cat').forEach(c => c.classList.remove('active'));
       cat.classList.add('active');
       currentStickerCat = cat.dataset.cat;
@@ -615,8 +592,6 @@
     const payload = `::sticker::${emoji}`;
     if (lastStickerContext.target === 'random') {
       socket.emit('random:message', { roomId: lastStickerContext.roomId, content: payload });
-    } else if (lastStickerContext.target === 'lobby') {
-      socket.emit('lobby:send', { content: payload });
     } else if (lastStickerContext.target === 'dm') {
       socket.emit('dm:send', { toUserId: lastStickerContext.toUserId, content: payload });
     }
@@ -826,7 +801,7 @@
   function openSoloGame(name) {
     if (['rps', 'tictactoe', 'connect4', 'ludo'].includes(name)) {
       if (!currentDmFriend) {
-        toast('Open Messenger and pick a friend first!');
+        showPane('chats'); toast('Pick a chat, then tap the 🎮 button');
         return;
       }
       socket.emit('game:invite', { toUserId: currentDmFriend.id, gameType: name });
@@ -850,13 +825,14 @@
   function startReaction(c) {
     c.innerHTML = `
       <div class="game-wrap">
-        <h3>⚡ Reaction Test</h3>
+        <h3><i class="fas fa-bolt"></i> Reaction Test</h3>
         <p style="color:var(--text-dim);font-size:13px">Wait for GREEN, then click!</p>
         <div class="game-score" id="reactionScore">—</div>
         <button class="game-btn" id="reactionBtn">Start</button>
       </div>`;
     const btn = $('#reactionBtn'), scoreEl = $('#reactionScore');
     let state = 'idle', startTime = 0, timeout;
+    $('#gameClose').addEventListener('click', () => clearTimeout(timeout), { once: true });
     btn.onclick = () => {
       if (state === 'idle') {
         state = 'waiting'; scoreEl.textContent = 'Wait...';
@@ -889,7 +865,7 @@
     let flipped = [], matched = 0, moves = 0, lock = false;
     c.innerHTML = `
       <div class="game-wrap">
-        <h3>🧠 Memory Match</h3>
+        <h3><i class="fas fa-brain"></i> Memory Match</h3>
         <p style="color:var(--text-dim);font-size:13px">Moves: <span id="memMoves">0</span></p>
         <div class="game-board" id="memBoard" style="grid-template-columns:repeat(4,1fr)"></div>
       </div>`;
@@ -928,7 +904,7 @@
     let attempts = 0;
     c.innerHTML = `
       <div class="game-wrap">
-        <h3>🎲 Number Guess</h3>
+        <h3><i class="fas fa-dice"></i> Number Guess</h3>
         <p style="color:var(--text-dim);font-size:13px">Guess 1–100</p>
         <div class="game-score" id="guessHint">—</div>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:12px">
@@ -937,7 +913,9 @@
         </div>
         <p style="margin-top:12px;color:var(--text-dim);font-size:13px">Attempts: <span id="guessAtt">0</span></p>
       </div>`;
+    $('#guessInput').onkeydown = (e) => { if (e.key === 'Enter') $('#guessBtn').click(); };
     $('#guessBtn').onclick = () => {
+      if ($('#guessBtn').disabled) return;
       const v = parseInt($('#guessInput').value);
       if (!v || v < 1 || v > 100) return;
       attempts++; $('#guessAtt').textContent = attempts;
@@ -961,7 +939,7 @@
     const phrase = phrases[Math.floor(Math.random() * phrases.length)];
     c.innerHTML = `
       <div class="game-wrap">
-        <h3>⌨️ Typing Speed</h3>
+        <h3><i class="fas fa-keyboard"></i> Typing Speed</h3>
         <div class="type-text">${phrase}</div>
         <input type="text" id="typeInput" class="type-input" placeholder="Start typing..." />
         <p style="margin-top:12px;color:var(--text-dim);font-size:13px">WPM: <span id="typeWpm">—</span></p>
@@ -996,6 +974,10 @@
   }
   $('#liveGameClose').onclick = closeLiveGame;
 
+  const GAMES = {
+    rps: ['Rock Paper Scissors', 'hand-scissors'], tictactoe: ['Tic-Tac-Toe', 'hashtag'],
+    connect4: ['Connect Four', 'circle-dot'], ludo: ['Ludo Race', 'dice-d20']
+  };
   function renderLiveGame(state, myIdx) {
     const c = $('#liveGameContainer');
     const meP = state.players[myIdx];
@@ -1058,7 +1040,7 @@
 
     c.innerHTML = `
       <div class="live-game">
-        <h3>${state.type.toUpperCase()}</h3>
+        <h3><i class="fas fa-${GAMES[state.type][1]}"></i> ${GAMES[state.type][0]}</h3>
         <div class="players">
           <div class="player ${state.turn === myIdx && !state.ended ? 'active' : ''} ${state.ended && state.winner === myIdx ? 'winner' : ''}">
             <div class="avatar" style="background:${meP.avatarColor}">${meP.avatarUrl ? `<img src="${meP.avatarUrl}"/>` : meP.displayName[0].toUpperCase()}</div>

@@ -34,7 +34,7 @@
     </form>
     <form id="registerForm" class="auth-form">
       <div class="input-wrap"><i class="fas fa-user"></i><input type="text" id="regUsername" placeholder="Username (3-20 chars)" required /></div>
-      <div class="input-wrap"><i class="fas fa-id-card"></i><input type="text" id="regDisplayName" placeholder="Display name" /></div>
+      <div class="input-wrap"><i class="fas fa-id-card"></i><input type="text" id="regDisplayName" placeholder="Display name" maxlength="30" required /></div>
       <div class="input-wrap"><i class="fas fa-lock"></i><input type="password" id="regPassword" placeholder="Password (min 4)" required /></div>
       <div class="input-wrap"><i class="fas fa-tags"></i><input type="text" id="regInterests" placeholder="Interests (music,anime,gaming)" /></div>
       <div class="input-wrap"><i class="fas fa-venus-mars"></i><select id="regGender">
@@ -43,7 +43,7 @@
         <option value="female">Female</option>
         <option value="other">Other</option>
       </select></div>
-      <button type="submit" class="btn-primary">Create account <i class="fas fa-sparkles"></i></button>
+      <button type="submit" class="btn-primary">Create account <i class="fas fa-user-plus"></i></button>
       <p class="auth-err" id="regErr"></p>
     </form>
     <p class="auth-footer">18+ · Anonymous · Free</p>
@@ -69,14 +69,11 @@
       <button id="editProfileBtn" class="btn-ghost"><i class="fas fa-pen"></i> Edit profile</button>
     </div>
     <nav class="nav">
-      <button class="nav-item active" data-view="random"><i class="fas fa-shuffle"></i><span>Random Chat</span></button>
-      <button class="nav-item" data-view="live"><i class="fas fa-signal"></i><span>Live</span></button>
-      <button class="nav-item" data-view="lobby"><i class="fas fa-globe"></i><span>Lobby</span></button>
-      <button class="nav-item" data-view="friends"><i class="fas fa-comment-dots"></i><span>Messenger</span><span class="badge" id="friendReqBadge"></span></button>
-      <button class="nav-item" data-view="games"><i class="fas fa-gamepad"></i><span>Games</span></button>
-      <button class="nav-item" data-view="leaderboard"><i class="fas fa-trophy"></i><span>Leaderboard</span></button>
-      <button class="nav-item" data-view="profile"><i class="fas fa-id-badge"></i><span>Profile</span></button>
-    </nav>
+      <button class="nav-item active" data-view="random"><i class="fas fa-compass"></i><span>Discover</span></button>
+<button class="nav-item" data-view="friends"><i class="fas fa-comments"></i><span>Chats</span><span class="badge" id="friendReqBadge"></span></button>
+<button class="nav-item" data-view="leaderboard"><i class="fas fa-trophy"></i><span>Ranks</span></button>
+<button class="nav-item" data-view="profile"><i class="fas fa-circle-user"></i><span>Me</span></button>
+</nav>
     <button id="logoutBtn" class="btn-ghost logout"><i class="fas fa-arrow-right-from-bracket"></i> Logout</button>
   </aside>
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -140,39 +137,67 @@
       </div>
     </section>
 
-    <!-- LIVE -->
-    <section class="view" id="view-live">
-      <div class="chat-header">
-        <h2><i class="fas fa-signal"></i> Online now</h2>
-        <button class="btn-primary" id="surpriseBtn">Chat with someone</button>
-      </div>
-      <div class="live-list" id="liveList"></div>
-    </section>
-
-    <!-- LOBBY -->
-    <section class="view" id="view-lobby">
-      <div class="chat-header">
-        <h2><i class="fas fa-globe"></i> Stranger Lobby</h2>
-        <div class="online-pill"><i class="fas fa-circle"></i> <span id="lobbyOnline">0</span> online</div>
-      </div>
-      <div class="messages" id="lobbyMessages"></div>
-      <form class="composer" id="lobbyForm">
-        <button type="button" class="sticker-btn" id="lobbyStickerBtn" title="Stickers"><i class="fas fa-face-smile"></i></button>
-        <input type="text" id="lobbyInput" placeholder="Say something to the world..." autocomplete="off" />
-        <button type="submit"><i class="fas fa-paper-plane"></i></button>
-      </form>
-    </section>
-
     <!-- FRIENDS / MESSENGER -->
     <section class="view" id="view-friends">
       <div class="chat-header">
-        <h2><i class="fas fa-comment-dots"></i> Messenger</h2>
+        <h2><i class="fas fa-comments"></i> Chats</h2>
+<button type="button" class="play-cta" id="playGamesBtn"><i class="fas fa-play"></i> Play games</button>
         <form class="add-friend" id="addFriendForm">
           <input type="text" id="addFriendInput" placeholder="Find username..." autocomplete="off" autocapitalize="none" />
           <button type="submit"><i class="fas fa-magnifying-glass"></i></button>
         </form>
       </div>
-      <div class="search-results" id="searchResults"></div>
+      <div class="seg"><button class="seg-btn active" data-pane="chats"><i class="fas fa-comment-dots"></i> Messages</button><button class="seg-btn" data-pane="games"><i class="fas fa-gamepad"></i> Games</button></div>
+<div class="games-pane hidden" id="gamesPane"><div class="games-grid">
+        <div class="game-card">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b9d,#b86bff)"><i class="fas fa-bolt"></i></div>
+          <h3>Reaction Test</h3><p>Click as fast as you can when the light turns green.</p>
+          <button class="btn-primary play-btn" data-game="reaction"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6bffb8,#6bc5ff)"><i class="fas fa-brain"></i></div>
+          <h3>Memory Match</h3><p>Find all matching pairs in the fewest moves.</p>
+          <button class="btn-primary play-btn" data-game="memory"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ffb86b,#ff6b6b)"><i class="fas fa-dice"></i></div>
+          <h3>Number Guess</h3><p>Guess the secret number between 1 and 100.</p>
+          <button class="btn-primary play-btn" data-game="guess"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6b8aff,#6bc5ff)"><i class="fas fa-keyboard"></i></div>
+          <h3>Typing Speed</h3><p>Type the phrase as accurately and quickly as possible.</p>
+          <button class="btn-primary play-btn" data-game="typing"><i class="fas fa-play"></i> Play</button>
+        </div>
+
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b9d,#6bc5ff)"><i class="fas fa-hand-scissors"></i></div>
+          <h3>Rock Paper Scissors <span class="live-tag">1v1</span></h3>
+          <p>Play rock-paper-scissors with a friend. First to 3 wins!</p>
+          <button class="btn-primary play-btn" data-game="rps"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6bffb8,#ffb86b)"><i class="fas fa-hashtag"></i></div>
+          <h3>Tic-Tac-Toe <span class="live-tag">1v1</span></h3>
+          <p>Classic strategy game. X vs O, best of one.</p>
+          <button class="btn-primary play-btn" data-game="tictactoe"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b6b,#6b8aff)"><i class="fas fa-circle-dot"></i></div>
+          <h3>Connect Four <span class="live-tag">1v1</span></h3>
+          <p>Drop your tokens and connect four in a row.</p>
+          <button class="btn-primary play-btn" data-game="connect4"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ffb86b,#ff6b9d)"><i class="fas fa-dice-d20"></i></div>
+          <h3>Ludo Race <span class="live-tag">1v1</span></h3>
+          <p>Roll dice, race to 50. Faster player wins!</p>
+          <button class="btn-primary play-btn" data-game="ludo"><i class="fas fa-play"></i> Play</button>
+        </div>
+      </div>
+    </div>
+<div class="online-strip"><button class="surprise" id="surpriseBtn"><i class="fas fa-shuffle"></i><small>Surprise me</small></button><div id="liveList"></div></div>
+<div class="search-results" id="searchResults"></div>
       <div class="friends-layout">
         <div class="friends-list" id="friendsList"></div>
         <div class="dm-pane">
@@ -207,70 +232,18 @@
       <div class="friend-requests" id="friendRequests"></div>
     </section>
 
-    <!-- GAMES -->
-    <section class="view" id="view-games">
-      <div class="chat-header"><h2><i class="fas fa-gamepad"></i> Games</h2></div>
-      <div class="games-grid">
-        <div class="game-card">
-          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b9d,#b86bff)"><i class="fas fa-bolt"></i></div>
-          <h3>Reaction Test</h3><p>Click as fast as you can when the light turns green.</p>
-          <button class="btn-primary play-btn" data-game="reaction">Play</button>
-        </div>
-        <div class="game-card">
-          <div class="game-icon" style="background:linear-gradient(135deg,#6bffb8,#6bc5ff)"><i class="fas fa-brain"></i></div>
-          <h3>Memory Match</h3><p>Find all matching pairs in the fewest moves.</p>
-          <button class="btn-primary play-btn" data-game="memory">Play</button>
-        </div>
-        <div class="game-card">
-          <div class="game-icon" style="background:linear-gradient(135deg,#ffb86b,#ff6b6b)"><i class="fas fa-dice"></i></div>
-          <h3>Number Guess</h3><p>Guess the secret number between 1 and 100.</p>
-          <button class="btn-primary play-btn" data-game="guess">Play</button>
-        </div>
-        <div class="game-card">
-          <div class="game-icon" style="background:linear-gradient(135deg,#6b8aff,#6bc5ff)"><i class="fas fa-keyboard"></i></div>
-          <h3>Typing Speed</h3><p>Type the phrase as accurately and quickly as possible.</p>
-          <button class="btn-primary play-btn" data-game="typing">Play</button>
-        </div>
-
-        <div class="game-card featured">
-          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b9d,#6bc5ff)"><i class="fas fa-hand-scissors"></i></div>
-          <h3>Rock Paper Scissors <span class="live-tag">1v1</span></h3>
-          <p>Play rock-paper-scissors with a friend. First to 3 wins!</p>
-          <button class="btn-primary play-btn" data-game="rps">Invite friend</button>
-        </div>
-        <div class="game-card featured">
-          <div class="game-icon" style="background:linear-gradient(135deg,#6bffb8,#ffb86b)"><i class="fas fa-hashtag"></i></div>
-          <h3>Tic-Tac-Toe <span class="live-tag">1v1</span></h3>
-          <p>Classic strategy game. X vs O, best of one.</p>
-          <button class="btn-primary play-btn" data-game="tictactoe">Invite friend</button>
-        </div>
-        <div class="game-card featured">
-          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b6b,#6b8aff)"><i class="fas fa-circle-dot"></i></div>
-          <h3>Connect Four <span class="live-tag">1v1</span></h3>
-          <p>Drop your tokens and connect four in a row.</p>
-          <button class="btn-primary play-btn" data-game="connect4">Invite friend</button>
-        </div>
-        <div class="game-card featured">
-          <div class="game-icon" style="background:linear-gradient(135deg,#ffb86b,#ff6b9d)"><i class="fas fa-dice-d20"></i></div>
-          <h3>Ludo Race <span class="live-tag">1v1</span></h3>
-          <p>Roll dice, race to 50. Faster player wins!</p>
-          <button class="btn-primary play-btn" data-game="ludo">Invite friend</button>
-        </div>
-      </div>
-    </section>
-
     <!-- LEADERBOARD -->
     <section class="view" id="view-leaderboard">
       <div class="chat-header"><h2><i class="fas fa-trophy"></i> Leaderboard</h2></div>
       <div class="leaderboard-tabs">
-        <button class="lb-tab active" data-game="reaction">Reaction</button>
-        <button class="lb-tab" data-game="memory">Memory</button>
-        <button class="lb-tab" data-game="guess">Guess</button>
-        <button class="lb-tab" data-game="typing">Typing</button>
-        <button class="lb-tab" data-game="rps">RPS</button>
-        <button class="lb-tab" data-game="tictactoe">TicTacToe</button>
-        <button class="lb-tab" data-game="connect4">Connect4</button>
-        <button class="lb-tab" data-game="ludo">Ludo</button>
+        <button class="lb-tab active" data-game="reaction"><i class="fas fa-bolt"></i> Reaction</button>
+        <button class="lb-tab" data-game="memory"><i class="fas fa-brain"></i> Memory</button>
+        <button class="lb-tab" data-game="guess"><i class="fas fa-dice"></i> Guess</button>
+        <button class="lb-tab" data-game="typing"><i class="fas fa-keyboard"></i> Typing</button>
+        <button class="lb-tab" data-game="rps"><i class="fas fa-hand-scissors"></i> RPS</button>
+        <button class="lb-tab" data-game="tictactoe"><i class="fas fa-hashtag"></i> TicTacToe</button>
+        <button class="lb-tab" data-game="connect4"><i class="fas fa-circle-dot"></i> Connect4</button>
+        <button class="lb-tab" data-game="ludo"><i class="fas fa-dice-d20"></i> Ludo</button>
       </div>
       <div class="leaderboard-list" id="leaderboardList"></div>
     </section>
@@ -339,12 +312,13 @@
     <button class="modal-close" id="stickerClose"><i class="fas fa-xmark"></i></button>
     <h3><i class="fas fa-face-smile"></i> Stickers</h3>
     <div class="sticker-cats" id="stickerCats">
-      <button class="sticker-cat active" data-cat="all">All</button>
-      <button class="sticker-cat" data-cat="happy">Happy</button>
-      <button class="sticker-cat" data-cat="love">Love</button>
-      <button class="sticker-cat" data-cat="sad">Sad</button>
-      <button class="sticker-cat" data-cat="funny">Funny</button>
-      <button class="sticker-cat" data-cat="bangla">Bangla</button>
+      <button class="sticker-cat active" data-cat="all"><i class="fas fa-border-all"></i> All</button>
+      <button class="sticker-cat" data-cat="happy"><i class="fas fa-face-smile"></i> Happy</button>
+      <button class="sticker-cat" data-cat="love"><i class="fas fa-heart"></i> Love</button>
+      <button class="sticker-cat" data-cat="sad"><i class="fas fa-face-sad-tear"></i> Sad</button>
+      <button class="sticker-cat" data-cat="funny"><i class="fas fa-face-laugh-squint"></i> Funny</button>
+      <button class="sticker-cat" data-cat="bangla"><i class="fas fa-language"></i> Bangla</button>
+<button class="sticker-cat" data-cat="adult"><i class="fas fa-martini-glass"></i> After Dark</button>
     </div>
     <div class="sticker-grid" id="stickerGrid"></div>
   </div>
