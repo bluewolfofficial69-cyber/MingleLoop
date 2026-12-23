@@ -31,11 +31,11 @@ function endGame(roomId) { gameRooms.delete(roomId); }
 function makeMove(roomId, playerIdx, move) {
   const g = gameRooms.get(roomId);
   if (!g || g.ended) return { error: 'Game ended' };
-  if (g.turn !== playerIdx) return { error: 'Not your turn' };
+  if (g.type !== 'rps' && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
 
   if (g.type === 'tictactoe') {
     const cell = move.cell;
-    if (cell < 0 || cell > 8 || g.board[cell]) return { error: 'Invalid cell' };
+    if (!Number.isInteger(cell) || cell < 0 || cell > 8 || g.board[cell]) return { error: 'Invalid cell' };
     g.board[cell] = playerIdx === 0 ? 'X' : 'O';
     const w = checkTTT(g.board);
     if (w !== null) {
@@ -49,7 +49,7 @@ function makeMove(roomId, playerIdx, move) {
 
   if (g.type === 'connect4') {
     const col = move.col;
-    if (col < 0 || col > 6) return { error: 'Invalid column' };
+    if (!Number.isInteger(col) || col < 0 || col > 6) return { error: 'Invalid column' };
     let row = -1;
     for (let r = 5; r >= 0; r--) {
       if (!g.board[r][col]) { row = r; break; }

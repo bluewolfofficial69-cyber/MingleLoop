@@ -167,6 +167,9 @@ app.post('/api/register', (req, res) => {
     if (password.length < 4) {
       return res.status(400).json({ error: 'Password must be at least 4 characters' });
     }
+    if (typeof password !== 'string' || typeof displayName !== 'string' || !displayName.trim() || displayName.length > 30) {
+      return res.status(400).json({ error: 'Display name must be 1-30 characters' });
+    }
     const existing = findUser(username);
     if (existing) return res.status(400).json({ error: 'Username already taken' });
 
@@ -338,7 +341,7 @@ app.get('/api/leaderboard/:game', (req, res) => {
 
 app.post('/api/game/score', requireAuth, (req, res) => {
   const { game, score } = req.body || {};
-  if (!VALID_GAMES.includes(game) || typeof score !== 'number') {
+  if (!VALID_GAMES.includes(game) || !Number.isFinite(score) || score < 0 || score > 1000) {
     return res.status(400).json({ error: 'Invalid score submission' });
   }
   db.prepare('INSERT INTO game_scores (user_id, game, score) VALUES (?, ?, ?)').run(req.user.id, game, score);
@@ -394,28 +397,6 @@ io.on('connection', (socket) => {
   }
   broadcastStats();
   broadcastLive();
-
-  // ---- lobby ----
-  socket.join('lobby');
-  const history = db.prepare(`
-    SELECT * FROM messages WHERE room = 'lobby' ORDER BY id DESC LIMIT 50
-  `).all().reverse();
-  socket.emit('lobby:history', { messages: withReactions(history) });
-
-  socket.on('lobby:send', ({ content }) => {
-    if (typeof content !== 'string' || !content.trim()) return;
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-    if (!user || user.banned) return;
-    const trimmed = content.slice(0, 1000);
-    const info = db.prepare(`
-      INSERT INTO messages (room, user_id, username, avatar_color, avatar_url, content)
-      VALUES ('lobby', ?, ?, ?, ?, ?)
-    `).run(userId, user.username, user.avatar_color, user.avatar_url, trimmed);
-    const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
-    io.to('lobby').emit('lobby:message', msg);
-    bumpStat('messages_sent');
-    broadcastStats();
-  });
 
   // ---- direct messages ----
   function dmRoomName(a, b) { return `dm-${Math.min(a, b)}-${Math.max(a, b)}`; }
@@ -610,8 +591,8 @@ io.on('connection', (socket) => {
       socket.emit('game:invite-failed', { reason: 'Invalid invite' });
       return;
     }
-    if (!areFriends(userId, toUserId)) {
-      socket.emit('game:invite-failed', { reason: 'Not friends' });
+    if (!canDm(toUserId)) {
+      socket.emit('game:invite-failed', { reason: 'You cannot play with this user' });
       return;
     }
     const targetSockets = onlineUsers.get(toUserId);
@@ -640,6 +621,13 @@ io.on('connection', (socket) => {
       socket.emit('game:error', { message: 'Inviter went offline' });
       return;
     }
+    // one live game per player, so nobody is left waiting in an abandoned one
+    for (const player of [invite.fromUserId, userId]) {
+      for (const [oldId, old] of gamesOf(player)) {
+        endGame(oldId);
+        if (!old.ended) old.players.filter(p => p !== player).forEach(p => toUser(p, 'game:partner-left', { roomId: oldId }));
+      }
+    }
     const state = createGameRoom(roomId, invite.gameType, invite.fromUserId, userId);
     const playerObjs = [userSnapshot(invite.fromUserId), userSnapshot(userId)];
     const gameState = { ...state, players: playerObjs };
@@ -655,7 +643,7 @@ io.on('connection', (socket) => {
 
   socket.on('game:decline', ({ roomId }) => {
     const invite = pendingGameInvites.get(roomId);
-    if (!invite) return;
+    if (!invite || invite.toUserId !== userId) return;
     pendingGameInvites.delete(roomId);
     for (const sid of (onlineUsers.get(invite.fromUserId) || [])) {
       io.to(sid).emit('game:declined');
@@ -697,6 +685,7 @@ io.on('connection', (socket) => {
     if (!playerIds.includes(userId)) return;
     endGame(roomId);
     socket.leave(roomId);
+    if (g.ended) return; // closing a finished game must not kick the other player
     for (const pid of playerIds) {
       if (pid === userId) continue;
       for (const sid of (onlineUsers.get(pid) || [])) {
