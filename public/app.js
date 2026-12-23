@@ -1,0 +1,1072 @@
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => document.querySelectorAll(s);
+
+  let me = null, socket = null;
+  let currentDmFriend = null;
+  let currentRandomRoom = null;
+  let pendingInvite = null;
+  let currentGameRoomId = null;
+  let lastStickerContext = null; // { target: 'random'|'lobby'|'dm', toUserId?, roomId? }
+
+  // ========== AUTH ==========
+  $$('.tab').forEach(tab => {
+    tab.onclick = () => {
+      $$('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      $$('.auth-form').forEach(f => f.classList.remove('active'));
+      $(`#${tab.dataset.tab}Form`).classList.add('active');
+    };
+  });
+
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: $('#loginUsername').value.trim(),
+        password: $('#loginPassword').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { $('#loginErr').textContent = data.error; return; }
+    me = data.user; bootApp();
+  };
+
+  $('#registerForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/register', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: $('#regUsername').value.trim(),
+        password: $('#regPassword').value,
+        displayName: $('#regDisplayName').value.trim(),
+        interests: $('#regInterests').value.trim(),
+        gender: $('#regGender').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { $('#regErr').textContent = data.error; return; }
+    me = data.user; bootApp();
+  };
+
+  $('#logoutBtn').onclick = async () => {
+    await fetch('/api/logout', { method: 'POST' });
+    location.reload();
+  };
+
+  // ========== BOOT ==========
+  async function checkAuth() {
+    const res = await fetch('/api/me');
+    const data = await res.json();
+    if (data.user) { me = data.user; bootApp(); }
+  }
+
+  function bootApp() {
+    $('#authScreen').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    updateProfileUI();
+    connectSocket();
+    loadFriends();
+    loadFriendRequests();
+    loadLeaderboard('reaction');
+    refreshStats();
+  }
+
+  function updateProfileUI() {
+    const initial = (me.displayName[0] || '?').toUpperCase();
+    ['#sideAvatar', '#profAvatar', '#mobileAvatar'].forEach(sel => {
+      const el = $(sel);
+      if (!el) return;
+      if (me.avatarUrl) {
+        el.innerHTML = `<img src="${me.avatarUrl}" alt=""/>`;
+        el.style.background = me.avatarColor;
+      } else {
+        el.textContent = initial;
+        el.style.background = me.avatarColor;
+      }
+    });
+    $('#sideName').textContent = me.displayName;
+    $('#sideHandle').textContent = '@' + me.username;
+    $('#profDisplayName').textContent = me.displayName;
+    $('#profUsername').textContent = '@' + me.username;
+    $('#profBio').textContent = me.bio || 'No bio yet.';
+    $('#profJoined').textContent = 'Joined ' + new Date(me.createdAt * 1000).toLocaleDateString();
+    $('#profInterests').textContent = me.interests ? 'Interests: ' + me.interests : '';
+  }
+
+  // ========== NAV ==========
+  $$('.nav-item').forEach(btn => {
+    btn.onclick = () => {
+      $$('.nav-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      $$('.view').forEach(v => v.classList.remove('active'));
+      $(`#view-${btn.dataset.view}`).classList.add('active');
+      $('#mobileTitle').textContent = btn.querySelector('span').textContent;
+      closeMobileSidebar();
+      if (btn.dataset.view === 'leaderboard') loadLeaderboard($('.lb-tab.active').dataset.game);
+    };
+  });
+
+  $('#mobileMenuBtn').onclick = () => {
+    $('#sidebar').classList.add('open');
+    $('#sidebarOverlay').classList.add('show');
+  };
+  $('#sidebarOverlay').onclick = closeMobileSidebar;
+  function closeMobileSidebar() {
+    $('#sidebar').classList.remove('open');
+    $('#sidebarOverlay').classList.remove('show');
+  }
+
+  // ========== STATS ==========
+  async function refreshStats() {
+    const res = await fetch('/api/stats');
+    const s = await res.json();
+    $('#statOnline').textContent = s.online;
+    $('#statChatting').textContent = s.chatting;
+    $('#statWaiting').textContent = s.waiting;
+    $('#statMessages').textContent = s.messagesSent.toLocaleString();
+    $('#statGames').textContent = s.gamesPlayed.toLocaleString();
+    $('#statFriends').textContent = s.friendsMade.toLocaleString();
+    $('#lobbyOnline').textContent = s.online;
+  }
+
+  // ========== SOCKET ==========
+  function connectSocket() {
+    socket = io();
+    socket.on('stats:update', refreshStats);
+    socket.on('presence:update', ({ userId, online }) => {
+      const friendItem = $(`.friend-item[data-user-id="${userId}"]`);
+      if (friendItem) {
+        const dot = friendItem.querySelector('.online-dot');
+        if (dot) dot.classList.toggle('online', online);
+        const statusEl = friendItem.querySelector('.friend-status');
+        if (statusEl) statusEl.textContent = online ? 'Online' : 'Offline';
+      }
+    });
+
+    socket.on('lobby:history', ({ messages }) => {
+      const box = $('#lobbyMessages'); box.innerHTML = '';
+      messages.forEach(renderLobbyMessage);
+      box.scrollTop = box.scrollHeight;
+    });
+    socket.on('lobby:message', (msg) => {
+      renderLobbyMessage(msg);
+      const box = $('#lobbyMessages');
+      box.scrollTop = box.scrollHeight;
+    });
+
+    socket.on('dm:message', (msg) => {
+      if (currentDmFriend && (
+        msg.user_id === currentDmFriend.id || msg.user_id === me.id)) {
+        renderDmMessage(msg);
+      }
+    });
+    socket.on('dm:history', ({ withUserId, messages }) => {
+      if (currentDmFriend && currentDmFriend.id === withUserId) {
+        const box = $('#dmMessages'); box.innerHTML = '';
+        messages.forEach(renderDmMessage);
+        box.scrollTop = box.scrollHeight;
+      }
+    });
+    socket.on('dm:typing', ({ fromUserId }) => {
+      if (currentDmFriend && currentDmFriend.id === fromUserId) {
+        $('#dmStatus').textContent = 'typing...';
+        clearTimeout(window.__dmTyping);
+        window.__dmTyping = setTimeout(() => {
+          $('#dmStatus').textContent = currentDmFriend.online ? 'Online' : 'Offline';
+        }, 1500);
+      }
+    });
+    socket.on('friend:request', () => loadFriendRequests());
+
+    // ---- RANDOM ----
+    socket.on('random:waiting', ({ position }) => {
+      showRandomState('waiting');
+      $('#waitingInfo').textContent = `Looking for someone... queue: ${position}`;
+    });
+    socket.on('random:matched', ({ roomId, partner }) => {
+      currentRandomRoom = roomId;
+      showRandomState('chat');
+      const av = $('#partnerAvatar');
+      if (partner.avatarUrl) {
+        av.innerHTML = `<img src="${partner.avatarUrl}" alt=""/>`;
+        av.style.background = partner.avatarColor;
+      } else {
+        av.textContent = partner.displayName[0].toUpperCase();
+        av.style.background = partner.avatarColor;
+      }
+      $('#partnerName').textContent = partner.displayName;
+      $('#randomMessages').innerHTML = '';
+      toast(`Matched with ${partner.displayName}!`);
+    });
+    socket.on('random:message', (msg) => {
+      if (msg.roomId === currentRandomRoom) renderRandomMessage(msg);
+    });
+    socket.on('random:ended', () => {
+      showRandomState('idle'); currentRandomRoom = null;
+      toast('Stranger left the chat.');
+    });
+    socket.on('random:left', () => {
+      showRandomState('idle'); currentRandomRoom = null;
+    });
+    socket.on('random:cancelled', () => showRandomState('idle'));
+    socket.on('random:reported', () => toast('Reported. Thanks!'));
+    socket.on('random:blocked', () => toast('Blocked. You won\'t see them again.'));
+
+    // ---- 1v1 ----
+    socket.on('game:invite-sent', () => toast('Invite sent'));
+    socket.on('game:invite-failed', ({ reason }) => toast('Invite failed: ' + reason));
+    socket.on('game:invite-received', ({ roomId, gameType, from }) => {
+      pendingInvite = { roomId, gameType, inviterId: from.id };
+      $('#inviteNotifText').textContent = `${from.displayName} invites you to ${gameType}`;
+      $('#inviteNotif').classList.remove('hidden');
+    });
+    $('#inviteAcceptBtn').onclick = () => {
+      if (!pendingInvite) return;
+      socket.emit('game:accept', pendingInvite);
+      pendingInvite = null;
+      $('#inviteNotif').classList.add('hidden');
+    };
+    $('#inviteDeclineBtn').onclick = () => {
+      if (!pendingInvite) return;
+      socket.emit('game:decline', pendingInvite);
+      pendingInvite = null;
+      $('#inviteNotif').classList.add('hidden');
+    };
+
+    socket.on('game:start', ({ roomId, state, myIdx }) => {
+      currentGameRoomId = roomId;
+      openLiveGame(state, myIdx);
+    });
+    socket.on('game:state', ({ roomId, state, myIdx }) => {
+      if (roomId !== currentGameRoomId) return;
+      renderLiveGame(state, myIdx);
+    });
+    socket.on('game:declined', () => toast('Invite declined'));
+    socket.on('game:error', ({ message }) => toast(message));
+    socket.on('game:partner-left', ({ roomId }) => {
+      toast('Partner left the game');
+      if (roomId === currentGameRoomId) closeLiveGame();
+    });
+  }
+
+  // ========== RANDOM ==========
+  function showRandomState(state) {
+    $('#randomIdle').classList.toggle('hidden', state !== 'idle');
+    $('#randomWaiting').classList.toggle('hidden', state !== 'waiting');
+    $('#randomChat').classList.toggle('hidden', state !== 'chat');
+  }
+  $('#startRandomBtn').onclick = () => {
+    socket.emit('random:start', {
+      interests: $('#prefInterests').value.trim(),
+      gender: $('#prefGender').value
+    });
+  };
+  $('#cancelRandomBtn').onclick = () => socket.emit('random:cancel');
+  $('#leaveRandomBtn').onclick = () => {
+    if (currentRandomRoom) socket.emit('random:leave', { roomId: currentRandomRoom });
+  };
+  $('#reportRandomBtn').onclick = () => {
+    if (!currentRandomRoom) return;
+    const reason = prompt('Reason for report?') || 'inappropriate';
+    socket.emit('random:report', { roomId: currentRandomRoom, reason });
+  };
+  $('#blockRandomBtn').onclick = () => {
+    if (!currentRandomRoom) return;
+    if (confirm('Block this user?')) {
+      socket.emit('random:block', { roomId: currentRandomRoom });
+    }
+  };
+  $('#randomForm').onsubmit = (e) => {
+    e.preventDefault();
+    const inp = $('#randomInput');
+    const content = inp.value.trim();
+    if (!content || !currentRandomRoom) return;
+    socket.emit('random:message', { roomId: currentRandomRoom, content });
+    inp.value = '';
+  };
+
+  function renderRandomMessage(msg) {
+    const box = $('#randomMessages');
+    const own = msg.userId === me.id;
+    const el = document.createElement('div');
+    el.className = 'msg' + (own ? ' own' : '');
+    const av = msg.avatarUrl
+      ? `<div class="msg-avatar" style="background:${msg.avatarColor}"><img src="${msg.avatarUrl}"/></div>`
+      : `<div class="msg-avatar" style="background:${msg.avatarColor}">${msg.displayName[0].toUpperCase()}</div>`;
+    const isSticker = msg.content.startsWith('::sticker::');
+    const body = isSticker
+      ? `<div class="msg-sticker">${msg.content.replace('::sticker::', '')}</div>`
+      : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
+    el.innerHTML = `
+      ${av}
+      <div class="msg-bubble">
+        <div class="msg-username">${escapeHtml(msg.displayName)}</div>
+        ${body}
+        <div class="msg-time">${formatTime(msg.createdAt)}</div>
+        ${buildReactionTrigger(msg)}
+      </div>`;
+    box.appendChild(el);
+    bindReactionTrigger(el, msg, 'random');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ========== LOBBY ==========
+  function renderLobbyMessage(msg) {
+    const box = $('#lobbyMessages');
+    const own = msg.user_id === me.id;
+    const el = document.createElement('div');
+    el.className = 'msg' + (own ? ' own' : '');
+    const av = msg.avatar_url
+      ? `<div class="msg-avatar" style="background:${msg.avatar_color}"><img src="${msg.avatar_url}"/></div>`
+      : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
+    const isSticker = msg.content.startsWith('::sticker::');
+    const body = isSticker
+      ? `<div class="msg-sticker">${msg.content.replace('::sticker::', '')}</div>`
+      : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
+    el.innerHTML = `
+      ${av}
+      <div class="msg-bubble">
+        <div class="msg-username">${escapeHtml(msg.username)}</div>
+        ${body}
+        <div class="msg-time">${formatTime(msg.created_at)}</div>
+        ${buildReactionTrigger(msg)}
+      </div>`;
+    box.appendChild(el);
+    bindReactionTrigger(el, msg, 'lobby');
+  }
+  $('#lobbyForm').onsubmit = (e) => {
+    e.preventDefault();
+    const inp = $('#lobbyInput');
+    const content = inp.value.trim();
+    if (!content || !socket) return;
+    socket.emit('lobby:send', { content });
+    inp.value = '';
+  };
+
+  // ========== FRIENDS ==========
+  async function loadFriends() {
+    const res = await fetch('/api/friends');
+    const data = await res.json();
+    const list = $('#friendsList'); list.innerHTML = '';
+    if (!data.friends.length) {
+      list.innerHTML = '<p style="color:var(--text-mute);font-size:13px;padding:12px;">No friends yet. Add one above!</p>';
+      return;
+    }
+    data.friends.forEach(f => {
+      const el = document.createElement('div');
+      el.className = 'friend-item';
+      el.dataset.userId = f.id;
+      const av = f.avatarUrl
+        ? `<div class="avatar small" style="background:${f.avatarColor}"><img src="${f.avatarUrl}"/><span class="online-dot ${f.online ? 'online' : ''}"></span></div>`
+        : `<div class="avatar small" style="background:${f.avatarColor}">${f.displayName[0].toUpperCase()}<span class="online-dot ${f.online ? 'online' : ''}"></span></div>`;
+      el.innerHTML = `
+        ${av}
+        <div>
+          <div class="friend-name">${escapeHtml(f.displayName)}</div>
+          <div class="friend-status">${f.online ? 'Online' : 'Offline'}</div>
+        </div>`;
+      el.onclick = () => openDm(f);
+      list.appendChild(el);
+    });
+  }
+
+  async function loadFriendRequests() {
+    const res = await fetch('/api/friends/requests');
+    const data = await res.json();
+    const badge = $('#friendReqBadge');
+    if (data.incoming.length) {
+      badge.textContent = data.incoming.length;
+      badge.classList.add('show');
+    } else badge.classList.remove('show');
+    const box = $('#friendRequests'); box.innerHTML = '';
+    data.incoming.forEach(r => {
+      const el = document.createElement('div');
+      el.className = 'req-item';
+      el.innerHTML = `
+        <div class="avatar small" style="background:${r.avatar_color}">${r.display_name[0].toUpperCase()}</div>
+        <div style="flex:1">
+          <div class="friend-name">${escapeHtml(r.display_name)}</div>
+          <div class="friend-status">@${escapeHtml(r.username)} wants to be friends</div>
+        </div>
+        <button class="btn-primary accept-btn" data-req="${r.reqId}">Accept</button>
+        <button class="btn-ghost reject-btn" data-req="${r.reqId}">Reject</button>`;
+      box.appendChild(el);
+    });
+    box.querySelectorAll('.accept-btn').forEach(b => b.onclick = () => respondRequest(+b.dataset.req, true));
+    box.querySelectorAll('.reject-btn').forEach(b => b.onclick = () => respondRequest(+b.dataset.req, false));
+  }
+  async function respondRequest(reqId, accept) {
+    await fetch('/api/friends/respond', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reqId, accept })
+    });
+    loadFriendRequests(); loadFriends();
+  }
+  $('#addFriendForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const username = $('#addFriendInput').value.trim();
+    if (!username) return;
+    const res = await fetch('/api/friends/request', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username })
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.error || 'Failed'); return; }
+    toast('Friend request sent!');
+    $('#addFriendInput').value = '';
+  };
+
+  function openDm(friend) {
+    currentDmFriend = friend;
+    $$('.friend-item').forEach(el => el.classList.toggle('active', +el.dataset.userId === friend.id));
+    $('#dmEmpty').classList.add('hidden');
+    $('#dmChat').classList.remove('hidden');
+    const av = $('#dmAvatar');
+    if (friend.avatarUrl) {
+      av.innerHTML = `<img src="${friend.avatarUrl}"/>`;
+      av.style.background = friend.avatarColor;
+    } else {
+      av.textContent = friend.displayName[0].toUpperCase();
+      av.style.background = friend.avatarColor;
+    }
+    $('#dmName').textContent = friend.displayName;
+    $('#dmStatus').textContent = friend.online ? 'Online' : 'Offline';
+    $('#dmMessages').innerHTML = '';
+    socket.emit('dm:history', { withUserId: friend.id });
+    $('.dm-pane').classList.add('mobile-active');
+  }
+  $('#dmBackBtn').onclick = () => {
+    $('.dm-pane').classList.remove('mobile-active');
+  };
+  $('#dmForm').onsubmit = (e) => {
+    e.preventDefault();
+    if (!currentDmFriend) return;
+    const content = $('#dmInput').value.trim();
+    if (!content) return;
+    socket.emit('dm:send', { toUserId: currentDmFriend.id, content });
+    $('#dmInput').value = '';
+  };
+  $('#dmInput').addEventListener('input', () => {
+    if (currentDmFriend) socket.emit('dm:typing', { toUserId: currentDmFriend.id });
+  });
+  function renderDmMessage(msg) {
+    const box = $('#dmMessages');
+    const own = msg.user_id === me.id;
+    const el = document.createElement('div');
+    el.className = 'msg' + (own ? ' own' : '');
+    const av = msg.avatar_url
+      ? `<div class="msg-avatar" style="background:${msg.avatar_color}"><img src="${msg.avatar_url}"/></div>`
+      : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
+    const isSticker = msg.content.startsWith('::sticker::');
+    const body = isSticker
+      ? `<div class="msg-sticker">${msg.content.replace('::sticker::', '')}</div>`
+      : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
+    el.innerHTML = `
+      ${av}
+      <div class="msg-bubble">
+        ${body}
+        <div class="msg-time">${formatTime(msg.created_at)}</div>
+        ${buildReactionTrigger(msg)}
+      </div>`;
+    box.appendChild(el);
+    bindReactionTrigger(el, msg, 'dm');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ========== STICKERS ==========
+  const STICKERS = {
+    happy: ['😀','😃','😄','😁','😆','😊','🙂','😉','😎','🤩','🥳','😇'],
+    love: ['❤️','💕','💖','💗','💘','💝','😍','🥰','😘','💋','💌','💞'],
+    sad: ['😢','😭','😔','😞','🥺','😿','💔','😩','😫','😤','😠','😡'],
+    funny: ['😂','🤣','😹','🤪','😜','😝','🙃','🤡','👻','💀','🤯','🥴'],
+    bangla: ['🇧🇩','🪔','🎋','🍛','🥘','🫖','🛺','🐅','🌺','🎊','🎉','🌙']
+  };
+
+  $('#randomStickerBtn').onclick = () => {
+    if (!currentRandomRoom) { toast('Start a chat first'); return; }
+    openStickerPicker({ target: 'random', roomId: currentRandomRoom });
+  };
+  $('#lobbyStickerBtn').onclick = () => {
+    openStickerPicker({ target: 'lobby' });
+  };
+  $('#dmStickerBtn').onclick = () => {
+    if (!currentDmFriend) { toast('Open a friend chat first'); return; }
+    openStickerPicker({ target: 'dm', toUserId: currentDmFriend.id });
+  };
+
+  let currentStickerCat = 'all';
+  function openStickerPicker(context) {
+    lastStickerContext = context;
+    currentStickerCat = 'all';
+    $$('.sticker-cat').forEach(c => c.classList.toggle('active', c.dataset.cat === 'all'));
+    renderStickerGrid();
+    $('#stickerModal').classList.remove('hidden');
+  }
+  function renderStickerGrid() {
+    const grid = $('#stickerGrid');
+    grid.innerHTML = '';
+    let list = [];
+    if (currentStickerCat === 'all') {
+      Object.values(STICKERS).forEach(arr => list.push(...arr));
+    } else {
+      list = STICKERS[currentStickerCat] || [];
+    }
+    list.forEach(emoji => {
+      const el = document.createElement('div');
+      el.className = 'sticker-item';
+      el.textContent = emoji;
+      el.onclick = () => sendSticker(emoji);
+      grid.appendChild(el);
+    });
+  }
+  $$('.sticker-cat').forEach(cat => {
+    cat.onclick = () => {
+      $$('.sticker-cat').forEach(c => c.classList.remove('active'));
+      cat.classList.add('active');
+      currentStickerCat = cat.dataset.cat;
+      renderStickerGrid();
+    };
+  });
+  $('#stickerClose').onclick = () => $('#stickerModal').classList.add('hidden');
+
+  function sendSticker(emoji) {
+    if (!lastStickerContext) return;
+    const payload = `::sticker::${emoji}`;
+    if (lastStickerContext.target === 'random') {
+      socket.emit('random:message', { roomId: lastStickerContext.roomId, content: payload });
+    } else if (lastStickerContext.target === 'lobby') {
+      socket.emit('lobby:send', { content: payload });
+    } else if (lastStickerContext.target === 'dm') {
+      socket.emit('dm:send', { toUserId: lastStickerContext.toUserId, content: payload });
+    }
+    $('#stickerModal').classList.add('hidden');
+  }
+
+  // ========== REACTIONS (local visual only) ==========
+  function buildReactionTrigger(msg) {
+    const id = msg.id || `${msg.createdAt}-${msg.userId}`;
+    return `
+      <div class="reaction-trigger" data-msg-id="${id}">
+        <button data-emoji="❤️">❤️</button>
+        <button data-emoji="😂">😂</button>
+        <button data-emoji="🔥">🔥</button>
+        <button data-emoji="👍">👍</button>
+      </div>
+      <div class="msg-reactions" data-msg-id="${id}"></div>
+    `;
+  }
+  function bindReactionTrigger(el, msg, room) {
+    const trigger = el.querySelector('.reaction-trigger');
+    const reactionsBox = el.querySelector('.msg-reactions');
+    if (!trigger || !reactionsBox) return;
+    const id = trigger.dataset.msgId;
+    // local storage keyed by message
+    const storageKey = `reactions:${room}:${id}`;
+    let stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    renderReactions();
+    trigger.querySelectorAll('button').forEach(btn => {
+      btn.onclick = () => {
+        const emoji = btn.dataset.emoji;
+        if (!stored[emoji]) stored[emoji] = 0;
+        stored[emoji]++;
+        localStorage.setItem(storageKey, JSON.stringify(stored));
+        renderReactions();
+        // playful animation
+        btn.style.transform = 'scale(1.6)';
+        setTimeout(() => btn.style.transform = '', 200);
+      };
+    });
+    function renderReactions() {
+      reactionsBox.innerHTML = '';
+      Object.entries(stored).forEach(([emoji, count]) => {
+        if (!count) return;
+        const pill = document.createElement('span');
+        pill.className = 'reaction-pill';
+        pill.innerHTML = `${emoji} <span class="count">${count}</span>`;
+        pill.onclick = () => {
+          stored[emoji] = Math.max(0, (stored[emoji] || 0) + 1);
+          localStorage.setItem(storageKey, JSON.stringify(stored));
+          renderReactions();
+        };
+        reactionsBox.appendChild(pill);
+      });
+    }
+  }
+
+  // ========== PLAYFUL CHAT (BANGLA) ==========
+  $('#dmGameBtn').onclick = () => {
+    if (!currentDmFriend) return;
+    $('#inviteGameHint').textContent = `Invite ${currentDmFriend.displayName} to play:`;
+    $('#inviteGameModal').classList.remove('hidden');
+  };
+  $('#inviteGameClose').onclick = () => $('#inviteGameModal').classList.add('hidden');
+  $$('#inviteGameList button').forEach(b => b.onclick = () => {
+    if (!currentDmFriend) return;
+    socket.emit('game:invite', { toUserId: currentDmFriend.id, gameType: b.dataset.type });
+    $('#inviteGameModal').classList.add('hidden');
+  });
+
+  $('#dmPlayfulBtn').onclick = () => {
+    if (!currentDmFriend) return;
+    $('#playfulHint').textContent = '';
+    $('#playfulModal').classList.remove('hidden');
+  };
+  $('#playfulClose').onclick = () => $('#playfulModal').classList.add('hidden');
+  $$('#playfulList button').forEach(b => b.onclick = () => {
+    if (!currentDmFriend) return;
+    const text = playfulMessage(b.dataset.type);
+    socket.emit('dm:send', { toUserId: currentDmFriend.id, content: text });
+    $('#playfulModal').classList.add('hidden');
+  });
+
+  const PLAYFUL_BANGLA = {
+    truth: [
+      'সত্য: তোমার সবচেয়ে লজ্জাজনক মুহূর্ত কোনটি? 😳',
+      'সত্য: এমন একটি গোপন কথা বলো যা কাউকে বলা হয়নি 🤫',
+      'সত্য: তোমার সবচেয়ে বড় ভয় কী? 😨',
+      'সত্য: স্কুলে সবচেয়ে বেশি রাগ করেছিলে কার উপর? 😤',
+      'সত্য: তোমার জীবনের সবচেয়ে মজার ভুল কোনটি? 😅',
+      'সাহস: এখনই একটি সেলফি পাঠাও! 📸',
+      'সাহস: ১০ সেকেন্ডে উল্টো করে ABC বলো! 🔄',
+      'সাহস: তোমার সবচেয়ে বেশি শোনা গানটি শেয়ার করো! 🎵',
+      'সাহস: তোমার ফোনের সবচেয়ে মজার ছবিটি দেখাও! 🤳',
+      'সাহস: ৫টি প্রাণীর ডাক অনুকরণ করো! 🐒'
+    ],
+    would: [
+      'তুমি কোনটা বেছে নেবে: উড়তে পারা নাকি অদৃশ্য হতে পারা? 🕊️👻',
+      'তুমি কোনটা বেছে নেবে: কখনো ঘুমাবে না নাকি কখনো খাবে না? 😴🍽️',
+      'তুমি কোনটা বেছে নেবে: ভবিষ্যৎ জানা নাকি অতীত বদলানো? 🔮⏳',
+      'তুমি কোনটা বেছে নেবে: বিখ্যাত হওয়া নাকি ধনী হওয়া? 🌟💰',
+      'তুমি কোনটা বেছে নেবে: সমুদ্র নাকি পাহাড়ে বেড়াতে যাবে? 🌊⛰️'
+    ],
+    never: [
+      'আমি কখনোই বৃষ্টিতে নাচিনি 🌧️💃',
+      'আমি কখনোই সুশি খাইনি 🍣',
+      'আমি কখনোই একা ঘুরতে যাইনি 🎒',
+      'আমি কখনোই ভূতের গল্প বিশ্বাস করিনি 👻',
+      'আমি কখনোই রাত ৩টা পর্যন্ত জেগে থাকিনি 🌙'
+    ],
+    riddle: [
+      'ধাঁধা: যত ছোট, তত বেশি দাম — কী? 💎',
+      'ধাঁধা: যা আছে কিন্তু দেখা যায় না — কী? 🌬️',
+      'ধাঁধা: যার মুখ আছে কিন্তু কথা বলে না — কী? 🕰️',
+      'ধাঁধা: যত এগোও, তত পিছিয়ে যাও — কী? 🏃',
+      'ধাঁধা: সবচেয়ে মিষ্টি জিনিস যা কেউ চুরি করতে পারে না — কী? 😊'
+    ],
+    compliment: [
+      'তোমার হাসি সত্যিই সুন্দর! 😊✨',
+      'তোমার সাথে কথা বলতে খুব ভালো লাগে! 💬💖',
+      'তুমি বেশ মজার একজন! 🎉',
+      'তোমার ভাইব এত সুন্দর, একটু তো ছড়িয়ে দাও! 🔥',
+      'তুমি সত্যিকারের একজন ভালো বন্ধু! 🤗'
+    ],
+    joke: [
+      'জোকস: ডাক্তার বললেন — প্রতিদিন হাঁটবেন। আমি টিভির রিমোট হাতে নিয়ে হাঁটতে শুরু করলাম! 📺😂',
+      'জোকস: বন্ধুকে বললাম — আমি ২ ঘণ্টা পড়েছি। বন্ধু বলল — কত পাতা? আমি বললাম — ২ পাতা! 📖😅',
+      'জোকস: মা বললেন — মোবাইল ছাড়ো। আমি বললাম — মা, এটা তো মোবাইল না, এটা আমার হার্টবিট! 📱❤️',
+      'জোকস: শিক্ষক বললেন — ভবিষ্যতে কী হতে চাও? আমি বললাম — অদৃশ্য! 👻😂',
+      'জোকস: আমার GPA ৫.০ — গ্রেড পয়েন্ট অফ অ্যাটেনডেন্স! 🎓😜'
+    ]
+  };
+  function playfulMessage(type) {
+    const arr = PLAYFUL_BANGLA[type] || PLAYFUL_BANGLA.truth;
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  // ========== PROFILE EDIT ==========
+  $('#editProfileBtn').onclick = () => {
+    $('#editDisplayName').value = me.displayName;
+    $('#editBio').value = me.bio;
+    $('#editInterests').value = me.interests;
+    $('#editGender').value = me.gender;
+    $$('#colorPicker span').forEach(s => s.classList.toggle('selected', s.dataset.color === me.avatarColor));
+    const preview = $('#editAvatarPreview');
+    if (me.avatarUrl) preview.innerHTML = `<img src="${me.avatarUrl}"/>`;
+    else preview.textContent = me.displayName[0].toUpperCase();
+    preview.style.background = me.avatarColor;
+    $('#editModal').classList.remove('hidden');
+  };
+  $('#editClose').onclick = () => $('#editModal').classList.add('hidden');
+  $$('#colorPicker span').forEach(s => s.onclick = () => {
+    $$('#colorPicker span').forEach(x => x.classList.remove('selected'));
+    s.classList.add('selected');
+    $('#editAvatarPreview').style.background = s.dataset.color;
+  });
+  $('#avatarFileInput').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const preview = $('#editAvatarPreview');
+    const reader = new FileReader();
+    reader.onload = (ev) => { preview.innerHTML = `<img src="${ev.target.result}"/>`; };
+    reader.readAsDataURL(file);
+  };
+  $('#editForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/me', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        displayName: $('#editDisplayName').value.trim() || me.displayName,
+        bio: $('#editBio').value.trim(),
+        interests: $('#editInterests').value.trim(),
+        gender: $('#editGender').value,
+        avatarColor: $('#colorPicker .selected')?.dataset.color || me.avatarColor
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { toast('Save failed'); return; }
+    me = data.user;
+    const fileInput = $('#avatarFileInput');
+    if (fileInput.files && fileInput.files[0]) {
+      const fd = new FormData();
+      fd.append('avatar', fileInput.files[0]);
+      const avRes = await fetch('/api/me/avatar', { method: 'POST', body: fd });
+      const avData = await avRes.json();
+      if (avRes.ok) me = avData.user;
+    }
+    updateProfileUI();
+    $('#editModal').classList.add('hidden');
+    toast('Profile updated!');
+  };
+
+  // ========== LEADERBOARD ==========
+  $$('.lb-tab').forEach(tab => {
+    tab.onclick = () => {
+      $$('.lb-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      loadLeaderboard(tab.dataset.game);
+    };
+  });
+  async function loadLeaderboard(game) {
+    const res = await fetch(`/api/leaderboard/${game}`);
+    const data = await res.json();
+    const list = $('#leaderboardList'); list.innerHTML = '';
+    if (!data.leaderboard.length) {
+      list.innerHTML = '<p style="color:var(--text-mute);text-align:center;padding:40px;">No scores yet. Be the first!</p>';
+      return;
+    }
+    data.leaderboard.forEach((r, i) => {
+      const el = document.createElement('div');
+      el.className = 'lb-item';
+      const av = r.avatar_url
+        ? `<div class="avatar small" style="background:${r.avatar_color}"><img src="${r.avatar_url}"/></div>`
+        : `<div class="avatar small" style="background:${r.avatar_color}">${r.display_name[0].toUpperCase()}</div>`;
+      el.innerHTML = `
+        <div class="lb-rank">#${i + 1}</div>
+        ${av}
+        <div>
+          <div class="friend-name">${escapeHtml(r.display_name)}</div>
+          <div class="friend-status">@${escapeHtml(r.username)}</div>
+        </div>
+        <div class="lb-score">${r.best}</div>`;
+      list.appendChild(el);
+    });
+  }
+
+  // ========== SOLO GAMES ==========
+  $$('.play-btn').forEach(b => b.onclick = () => openSoloGame(b.dataset.game));
+  $('#gameClose').onclick = () => {
+    $('#gameModal').classList.add('hidden');
+    $('#gameContainer').innerHTML = '';
+  };
+  function openSoloGame(name) {
+    if (['rps', 'tictactoe', 'connect4', 'ludo'].includes(name)) {
+      if (!currentDmFriend) {
+        toast('Open Messenger and pick a friend first!');
+        return;
+      }
+      socket.emit('game:invite', { toUserId: currentDmFriend.id, gameType: name });
+      toast(`Invite sent to ${currentDmFriend.displayName}`);
+      return;
+    }
+    $('#gameModal').classList.remove('hidden');
+    const c = $('#gameContainer'); c.innerHTML = '';
+    fetch('/api/game/played', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    if (name === 'reaction') startReaction(c);
+    if (name === 'memory') startMemory(c);
+    if (name === 'guess') startGuess(c);
+    if (name === 'typing') startTyping(c);
+  }
+  async function submitScore(game, score) {
+    await fetch('/api/game/score', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game, score })
+    });
+  }
+
+  function startReaction(c) {
+    c.innerHTML = `
+      <div class="game-wrap">
+        <h3>⚡ Reaction Test</h3>
+        <p style="color:var(--text-dim);font-size:13px">Wait for GREEN, then click!</p>
+        <div class="game-score" id="reactionScore">—</div>
+        <button class="game-btn" id="reactionBtn">Start</button>
+      </div>`;
+    const btn = $('#reactionBtn'), scoreEl = $('#reactionScore');
+    let state = 'idle', startTime = 0, timeout;
+    btn.onclick = () => {
+      if (state === 'idle') {
+        state = 'waiting'; scoreEl.textContent = 'Wait...';
+        btn.style.background = 'linear-gradient(135deg,#444,#333)';
+        btn.textContent = 'Wait for green';
+        timeout = setTimeout(() => {
+          state = 'ready'; scoreEl.textContent = 'GO!';
+          btn.style.background = 'linear-gradient(135deg,#5eff9e,#00c97a)';
+          btn.textContent = 'CLICK NOW!';
+          startTime = performance.now();
+        }, 1000 + Math.random() * 3000);
+      } else if (state === 'waiting') {
+        clearTimeout(timeout); state = 'idle';
+        scoreEl.textContent = 'Too soon! Try again';
+        btn.style.background = '';
+        btn.textContent = 'Start';
+      } else if (state === 'ready') {
+        const ms = Math.round(performance.now() - startTime);
+        state = 'idle'; scoreEl.textContent = `${ms} ms`;
+        btn.textContent = 'Play again';
+        btn.style.background = '';
+        submitScore('reaction', Math.max(0, 1000 - ms));
+      }
+    };
+  }
+
+  function startMemory(c) {
+    const emojis = ['🍕','🚀','🎸','🐙','🌟','🍩','🎨','⚽'];
+    const deck = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
+    let flipped = [], matched = 0, moves = 0, lock = false;
+    c.innerHTML = `
+      <div class="game-wrap">
+        <h3>🧠 Memory Match</h3>
+        <p style="color:var(--text-dim);font-size:13px">Moves: <span id="memMoves">0</span></p>
+        <div class="game-board" id="memBoard" style="grid-template-columns:repeat(4,1fr)"></div>
+      </div>`;
+    const board = $('#memBoard');
+    deck.forEach((emoji) => {
+      const card = document.createElement('div');
+      card.className = 'memory-card'; card.textContent = '?';
+      card.onclick = () => {
+        if (lock || card.classList.contains('flipped') || card.classList.contains('matched')) return;
+        card.classList.add('flipped'); card.textContent = emoji;
+        flipped.push({ card, emoji });
+        if (flipped.length === 2) {
+          moves++; $('#memMoves').textContent = moves;
+          if (flipped[0].emoji === flipped[1].emoji) {
+            flipped.forEach(f => f.card.classList.add('matched'));
+            flipped = []; matched++;
+            if (matched === emojis.length) setTimeout(() => {
+              toast(`🎉 Solved in ${moves} moves!`);
+              submitScore('memory', Math.max(0, 200 - moves * 5));
+            }, 300);
+          } else {
+            lock = true;
+            setTimeout(() => {
+              flipped.forEach(f => { f.card.classList.remove('flipped'); f.card.textContent = '?'; });
+              flipped = []; lock = false;
+            }, 700);
+          }
+        }
+      };
+      board.appendChild(card);
+    });
+  }
+
+  function startGuess(c) {
+    const secret = Math.floor(Math.random() * 100) + 1;
+    let attempts = 0;
+    c.innerHTML = `
+      <div class="game-wrap">
+        <h3>🎲 Number Guess</h3>
+        <p style="color:var(--text-dim);font-size:13px">Guess 1–100</p>
+        <div class="game-score" id="guessHint">—</div>
+        <div style="display:flex;gap:10px;justify-content:center;margin-top:12px">
+          <input type="number" id="guessInput" class="guess-input" min="1" max="100" />
+          <button class="game-btn" id="guessBtn" style="margin:0">Guess</button>
+        </div>
+        <p style="margin-top:12px;color:var(--text-dim);font-size:13px">Attempts: <span id="guessAtt">0</span></p>
+      </div>`;
+    $('#guessBtn').onclick = () => {
+      const v = parseInt($('#guessInput').value);
+      if (!v || v < 1 || v > 100) return;
+      attempts++; $('#guessAtt').textContent = attempts;
+      if (v === secret) {
+        $('#guessHint').textContent = `🎉 Correct! (${attempts} tries)`;
+        submitScore('guess', Math.max(0, 100 - attempts * 5));
+        $('#guessBtn').disabled = true;
+      } else if (v < secret) $('#guessHint').textContent = '⬆️ Higher';
+      else $('#guessHint').textContent = '⬇️ Lower';
+      $('#guessInput').value = '';
+    };
+  }
+
+  function startTyping(c) {
+    const phrases = [
+      'The quick brown fox jumps over the lazy dog',
+      'Programming is the art of telling another human what one wants the computer to do',
+      'Never gonna give you up never gonna let you down',
+      'Simplicity is the ultimate sophistication'
+    ];
+    const phrase = phrases[Math.floor(Math.random() * phrases.length)];
+    c.innerHTML = `
+      <div class="game-wrap">
+        <h3>⌨️ Typing Speed</h3>
+        <div class="type-text">${phrase}</div>
+        <input type="text" id="typeInput" class="type-input" placeholder="Start typing..." />
+        <p style="margin-top:12px;color:var(--text-dim);font-size:13px">WPM: <span id="typeWpm">—</span></p>
+        <button class="game-btn" id="typeRestart">New phrase</button>
+      </div>`;
+    const input = $('#typeInput');
+    let startTime = null; input.focus();
+    input.oninput = () => {
+      if (!startTime) startTime = performance.now();
+      if (input.value === phrase) {
+        const elapsed = (performance.now() - startTime) / 1000;
+        const wpm = Math.round((phrase.split(' ').length / elapsed) * 60);
+        $('#typeWpm').textContent = wpm;
+        input.disabled = true;
+        submitScore('typing', wpm);
+        toast(`🎉 ${wpm} WPM!`);
+      }
+    };
+    $('#typeRestart').onclick = () => startTyping(c);
+  }
+
+  // ========== LIVE 1v1 ==========
+  function openLiveGame(state, myIdx) {
+    $('#liveGameModal').classList.remove('hidden');
+    renderLiveGame(state, myIdx);
+  }
+  function closeLiveGame() {
+    if (currentGameRoomId) socket.emit('game:leave', { roomId: currentGameRoomId });
+    $('#liveGameModal').classList.add('hidden');
+    $('#liveGameContainer').innerHTML = '';
+    currentGameRoomId = null;
+  }
+  $('#liveGameClose').onclick = closeLiveGame;
+
+  function renderLiveGame(state, myIdx) {
+    const c = $('#liveGameContainer');
+    const meP = state.players[myIdx];
+    const oppP = state.players[1 - myIdx];
+    const myTurn = state.turn === myIdx;
+    let boardHTML = '';
+
+    if (state.type === 'tictactoe') {
+      boardHTML = `<div class="ttt-board">${state.board.map((cell, i) => `
+        <div class="ttt-cell ${cell || ''} ${cell ? 'taken' : ''}" data-cell="${i}">${cell || ''}</div>
+      `).join('')}</div>`;
+    } else if (state.type === 'connect4') {
+      boardHTML = `<div class="c4-board">${state.board.map((row) => row.map((cell, c2) => `
+        <div class="c4-cell ${cell || ''} ${cell ? 'taken' : ''}" data-col="${c2}"></div>
+      `).join('')).join('')}</div>`;
+    } else if (state.type === 'rps') {
+      const myPick = state.meta.picks[myIdx];
+      boardHTML = `
+        <div class="rps-score">
+          <span>You: <b>${state.meta.scores[myIdx]}</b></span>
+          <span>${escapeHtml(oppP.displayName)}: <b>${state.meta.scores[1 - myIdx]}</b></span>
+        </div>
+        <p style="color:var(--text-dim);font-size:13px">Round ${state.meta.round} · First to 3</p>
+        <div class="rps-choices">
+          <div class="rps-choice ${myPick === 'rock' ? 'picked' : ''}" data-pick="rock">✊</div>
+          <div class="rps-choice ${myPick === 'paper' ? 'picked' : ''}" data-pick="paper">✋</div>
+          <div class="rps-choice ${myPick === 'scissors' ? 'picked' : ''}" data-pick="scissors">✌️</div>
+        </div>
+        <p style="font-size:12px;color:var(--text-dim)">${myPick ? 'Waiting for opponent...' : 'Pick your move!'}</p>
+      `;
+    } else if (state.type === 'ludo') {
+      const pos = state.meta.positions;
+      boardHTML = `
+        <div class="ludo-track">
+          <div style="text-align:center">
+            <div style="font-size:11px;color:var(--text-dim)">You</div>
+            <div style="font-weight:700">${pos[myIdx]}</div>
+          </div>
+          <div class="ludo-lane">
+            <div class="ludo-token" style="left:${pos[myIdx] * 2}%;background:${meP.avatarColor}">🎯</div>
+          </div>
+        </div>
+        <div class="ludo-track">
+          <div style="text-align:center">
+            <div style="font-size:11px;color:var(--text-dim)">${escapeHtml(oppP.displayName)}</div>
+            <div style="font-weight:700">${pos[1 - myIdx]}</div>
+          </div>
+          <div class="ludo-lane">
+            <div class="ludo-token" style="left:${pos[1 - myIdx] * 2}%;background:${oppP.avatarColor}">🎯</div>
+          </div>
+        </div>
+        ${myTurn ? `<button class="game-btn" id="rollDiceBtn">🎲 Roll dice</button>` : '<p style="color:var(--text-dim)">Waiting for opponent...</p>'}
+      `;
+    }
+
+    const winnerText = state.ended
+      ? (state.winner === -1 ? '🤝 Draw!' :
+         state.winner === myIdx ? '🎉 You win!' : `😔 ${escapeHtml(oppP.displayName)} wins`)
+      : '';
+
+    c.innerHTML = `
+      <div class="live-game">
+        <h3>${state.type.toUpperCase()}</h3>
+        <div class="players">
+          <div class="player ${state.turn === myIdx && !state.ended ? 'active' : ''} ${state.ended && state.winner === myIdx ? 'winner' : ''}">
+            <div class="avatar" style="background:${meP.avatarColor}">${meP.avatarUrl ? `<img src="${meP.avatarUrl}"/>` : meP.displayName[0].toUpperCase()}</div>
+            <span>You</span>
+          </div>
+          <div style="display:flex;align-items:center;font-size:12px;color:var(--text-dim)">vs</div>
+          <div class="player ${state.turn === 1 - myIdx && !state.ended ? 'active' : ''} ${state.ended && state.winner === 1 - myIdx ? 'winner' : ''}">
+            <div class="avatar" style="background:${oppP.avatarColor}">${oppP.avatarUrl ? `<img src="${oppP.avatarUrl}"/>` : oppP.displayName[0].toUpperCase()}</div>
+            <span>${escapeHtml(oppP.displayName)}</span>
+          </div>
+        </div>
+        ${boardHTML}
+        ${winnerText ? `<div class="game-score">${winnerText}</div>` : ''}
+      </div>
+    `;
+
+    if (state.type === 'tictactoe') {
+      c.querySelectorAll('.ttt-cell').forEach(cell => {
+        cell.onclick = () => {
+          if (!myTurn || state.ended || cell.classList.contains('taken')) return;
+          socket.emit('game:move', { roomId: currentGameRoomId, move: { cell: +cell.dataset.cell } });
+        };
+      });
+    } else if (state.type === 'connect4') {
+      c.querySelectorAll('.c4-cell').forEach(cell => {
+        cell.onclick = () => {
+          if (!myTurn || state.ended) return;
+          socket.emit('game:move', { roomId: currentGameRoomId, move: { col: +cell.dataset.col } });
+        };
+      });
+    } else if (state.type === 'rps') {
+      c.querySelectorAll('.rps-choice').forEach(el => {
+        el.onclick = () => {
+          if (state.ended || state.meta.picks[myIdx]) return;
+          socket.emit('game:move', { roomId: currentGameRoomId, move: { pick: el.dataset.pick } });
+        };
+      });
+    } else if (state.type === 'ludo') {
+      const rollBtn = c.querySelector('#rollDiceBtn');
+      if (rollBtn) rollBtn.onclick = () => {
+        if (!myTurn || state.ended) return;
+        socket.emit('game:move', { roomId: currentGameRoomId, move: {} });
+      };
+    }
+  }
+
+  // ========== UTIL ==========
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, ch =>
+      ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+  }
+  function formatTime(ts) {
+    return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(window.__toastTimer);
+    window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
+  }
+
+  checkAuth();
+})();
