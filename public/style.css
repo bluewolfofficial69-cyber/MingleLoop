@@ -864,3 +864,80 @@ button { font-family: inherit; }
 .lb-tab i,.sticker-cat i{margin-right:4px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* full-screen chat */
+.app{backdrop-filter:none}
+.dm-pane.mobile-active,.random-chat:not(.mini){position:fixed;inset:0;height:100dvh;width:100%;max-width:none;border:0;border-radius:0;z-index:200;display:flex;background:radial-gradient(700px 500px at 0 0,rgba(184,107,255,.22),transparent 60%),radial-gradient(700px 500px at 100% 100%,rgba(255,77,160,.18),transparent 60%),#0c0a1c;animation:chatIn .28s ease}
+@keyframes chatIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+#dmBackBtn{display:none!important}
+.dm-pane.mobile-active #dmBackBtn{display:flex!important;order:-1}
+.dm-header,.random-header{padding-top:max(12px,env(safe-area-inset-top))}
+.dm-header>div:not(.avatar),.random-header>div:not(.avatar){min-width:0}
+.modal{z-index:1000}.toast{z-index:1100}
+
+/* brand look, icons, motion */
+:root{--accent:#a855f7;--accent-2:#ff5fb0;--accent-glow:rgba(217,70,239,.4);--border-strong:rgba(217,70,239,.45)}
+.logo-img{border-radius:50%;box-shadow:0 0 34px var(--accent-glow);animation:float 3.5s ease-in-out infinite}
+.nav-item i,.chat-header h2 i{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:12px 12px 12px 4px;background:linear-gradient(135deg,#ff4fa3,#8b5cf6);color:#fff;font-size:14px;transition:transform .25s}
+.nav-item:hover i,.nav-item.active i{transform:rotate(-10deg) scale(1.12);color:#fff}
+.nav-item.active{background:linear-gradient(120deg,rgba(255,79,163,.35),rgba(139,92,246,.35))}
+.icon-btn:active,.sticker-btn:active,.composer button:active{transform:scale(.88) rotate(-8deg)}
+.composer button[type="submit"]{border-radius:50%}
+.composer input{border-radius:24px}
+.sticker-btn{border-radius:50%;animation:wiggle 4s ease-in-out infinite}
+@keyframes wiggle{0%,90%,100%{rotate:0deg}93%{rotate:-14deg}96%{rotate:14deg}}
+.msg.own .msg-bubble{background:linear-gradient(135deg,#d6409f,#7c4dff);border-color:transparent}
+.msg.own .msg-time{color:rgba(255,255,255,.75)}
+
+/* media stickers and packs */
+.media-sticker{display:block;width:140px;height:140px;object-fit:contain}
+.msg.own .msg-bubble:has(.msg-media),.msg-bubble:has(.msg-media){background:none;border:0;padding:0}
+.sticker-grid.media .sticker-item{position:relative;padding:4px;min-width:0}
+.sticker-grid .media-sticker{width:100%;height:100%}
+.grid-wide{grid-column:1/-1;font-size:13px}
+.sticker-del{position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.pack-tools{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.pack-row{display:flex;gap:6px;align-items:center}
+.pack-row input{flex:1;min-width:0;padding:9px 12px;border-radius:12px;border:1px solid var(--border);background:rgba(0,0,0,.35);color:#fff}
+.pack-row .btn-primary,.pack-row .upload-btn{padding:9px 12px;font-size:12px;white-space:nowrap}
+.busy{opacity:.5;pointer-events:none}
+.sticker-cat{flex-shrink:0}
+@media (max-width:640px){
+  #stickerModal{align-items:flex-end;padding:0}
+  .sticker-card{max-width:none;border-radius:24px 24px 0 0;padding:20px 14px}
+  .sticker-grid{max-height:44vh}
+}
+
+/* status feed */
+.status-scroll{flex:1;overflow-y:auto;min-height:0;padding:14px;width:100%;max-width:640px;margin:0 auto}
+.status-composer,.post{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:20px;padding:14px;margin-bottom:14px}
+.status-composer textarea,.status-composer select,.comment-form input{background:rgba(0,0,0,.35);color:#fff;border:1px solid var(--border);border-radius:14px;padding:10px 12px;font-size:14px}
+.status-composer textarea{width:100%;resize:vertical}
+.status-tools{display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap}
+.status-tools .btn-primary{margin-left:auto;padding:9px 22px}
+.post{animation:msgIn .3s ease}
+.post header{display:flex;gap:10px;align-items:center}
+.post .del{margin-left:auto}
+.post-text{margin-top:10px;white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.5}
+.post-img{width:100%;max-height:440px;object-fit:contain;border-radius:14px;margin-top:10px}
+.post-actions{display:flex;gap:18px;align-items:center;margin:10px 0;color:var(--text-dim);font-size:13px}
+.like{background:none;border:0;color:inherit;cursor:pointer;font-size:14px}
+.like.on{color:#ff4f8b}.like.on i{animation:pop .35s ease}
+.comment{font-size:13px;margin-bottom:6px;word-break:break-word}
+.comment-form{display:flex;gap:6px;margin-top:8px}
+.comment-form input{flex:1;min-width:0}
+.comment-form button{width:40px;border:0;border-radius:50%;background:var(--accent);color:#fff;cursor:pointer}
+
+/* app feel */
+html,body{overscroll-behavior:none}
+body{height:100dvh}
+button,.nav-item,header,.sticker-item{user-select:none;-webkit-touch-callout:none}
+#installBtn{margin-top:12px}
+@media (display-mode:standalone){.mobile-top{padding-top:env(safe-area-inset-top);height:calc(56px + env(safe-area-inset-top))}}
+
+/* install overlay */
+#installOverlay{z-index:1200}
+.install-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
+.install-card h3{margin:0}
+.install-card p{color:var(--text-dim);font-size:14px}
+.install-steps{color:var(--text)!important;background:rgba(168,85,247,.16);border-radius:14px;padding:10px 14px}

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f1e" />
 <title>MingleLoop — Meet strangers, chat, play</title>
+<link rel="icon" href="/logo.png" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<link rel="manifest" href="/manifest.json" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,7 +24,7 @@
   <div class="auth-bg"></div>
   <div class="auth-card">
     <div class="brand">
-      <div class="brand-logo"><i class="fas fa-infinity"></i></div>
+      <img class="logo-img" src="/logo.png" alt="MingleLoop logo" width="96" height="96" />
       <h1>MingleLoop</h1>
       <p>Meet strangers. Chat anonymously. Connect worldwide.</p>
     </div>
@@ -71,9 +77,11 @@
     <nav class="nav">
       <button class="nav-item active" data-view="random"><i class="fas fa-compass"></i><span>Discover</span></button>
 <button class="nav-item" data-view="friends"><i class="fas fa-comments"></i><span>Chats</span><span class="badge" id="friendReqBadge"></span></button>
+<button class="nav-item" data-view="status"><i class="fas fa-bolt-lightning"></i><span>Status</span></button>
 <button class="nav-item" data-view="leaderboard"><i class="fas fa-trophy"></i><span>Ranks</span></button>
 <button class="nav-item" data-view="profile"><i class="fas fa-circle-user"></i><span>Me</span></button>
 </nav>
+    <button id="installBtn" class="btn-primary hidden"><i class="fas fa-download"></i> Install app</button>
     <button id="logoutBtn" class="btn-ghost logout"><i class="fas fa-arrow-right-from-bracket"></i> Logout</button>
   </aside>
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -122,6 +130,7 @@
               <div class="dm-status">Anonymous chat · say hi!</div>
             </div>
             <div class="random-actions">
+              <button class="icon-btn" id="miniRandomBtn" title="Minimize / full screen"><i class="fas fa-down-left-and-up-right-to-center"></i></button>
               <button class="icon-btn" id="reportRandomBtn" title="Report"><i class="fas fa-flag"></i></button>
               <button class="icon-btn" id="blockRandomBtn" title="Block"><i class="fas fa-ban"></i></button>
               <button class="icon-btn" id="leaveRandomBtn" title="Leave"><i class="fas fa-right-from-bracket"></i></button>
@@ -214,7 +223,7 @@
                 <div class="dm-status" id="dmStatus">offline</div>
               </div>
               <div class="dm-actions">
-                <button class="icon-btn" id="dmBackBtn" title="Back" style="display:none"><i class="fas fa-arrow-left"></i></button>
+                <button class="icon-btn" id="dmBackBtn" title="Back"><i class="fas fa-arrow-left"></i></button>
                 <button class="icon-btn" id="dmGameBtn" title="Invite to game"><i class="fas fa-gamepad"></i></button>
                 <button class="icon-btn" id="dmBlockBtn" title="Block"><i class="fas fa-ban"></i></button>
                 <button class="icon-btn" id="dmPlayfulBtn" title="Playful chat"><i class="fas fa-dice"></i></button>
@@ -230,6 +239,22 @@
         </div>
       </div>
       <div class="friend-requests" id="friendRequests"></div>
+    </section>
+
+    <!-- STATUS -->
+    <section class="view" id="view-status">
+      <div class="chat-header"><h2><i class="fas fa-bolt-lightning"></i> Status</h2></div>
+      <div class="status-scroll">
+        <form class="status-composer" id="statusForm">
+          <textarea id="statusText" maxlength="500" rows="3" placeholder="What's on your mind?"></textarea>
+          <div class="status-tools">
+            <label class="upload-btn"><i class="fas fa-image"></i> <span id="statusFileName">Photo</span><input type="file" id="statusImage" accept="image/png,image/jpeg,image/gif,image/webp" hidden /></label>
+            <select id="statusAudience"><option value="public">Public</option><option value="friends">Friends</option></select>
+            <button type="submit" class="btn-primary">Post</button>
+          </div>
+        </form>
+        <div id="statusFeed"></div>
+      </div>
     </section>
 
     <!-- LEADERBOARD -->
@@ -313,12 +338,19 @@
     <h3><i class="fas fa-face-smile"></i> Stickers</h3>
     <div class="sticker-cats" id="stickerCats">
       <button class="sticker-cat active" data-cat="all"><i class="fas fa-border-all"></i> All</button>
+      <button class="sticker-cat" data-cat="animated"><i class="fas fa-wand-magic-sparkles"></i> Animated</button>
+      <button class="sticker-cat" data-cat="mine"><i class="fas fa-box-open"></i> My packs</button>
+      <button class="sticker-cat" data-cat="gifs"><i class="fas fa-film"></i> GIFs</button>
       <button class="sticker-cat" data-cat="happy"><i class="fas fa-face-smile"></i> Happy</button>
       <button class="sticker-cat" data-cat="love"><i class="fas fa-heart"></i> Love</button>
       <button class="sticker-cat" data-cat="sad"><i class="fas fa-face-sad-tear"></i> Sad</button>
       <button class="sticker-cat" data-cat="funny"><i class="fas fa-face-laugh-squint"></i> Funny</button>
       <button class="sticker-cat" data-cat="bangla"><i class="fas fa-language"></i> Bangla</button>
 <button class="sticker-cat" data-cat="adult"><i class="fas fa-martini-glass"></i> After Dark</button>
+    </div>
+    <div class="pack-tools hidden" id="packTools">
+      <div class="pack-row"><input id="tgLink" placeholder="t.me/addstickers/PackName" /><button type="button" class="btn-primary" id="tgImport">Import</button></div>
+      <div class="pack-row"><input id="packName" placeholder="Pack name" maxlength="40" /><label class="upload-btn"><i class="fas fa-plus"></i> Add files<input type="file" id="packFiles" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.webm,.tgs" hidden /></label></div>
     </div>
     <div class="sticker-grid" id="stickerGrid"></div>
   </div>
@@ -384,9 +416,23 @@
   </div>
 </div>
 
+<div id="installOverlay" class="modal hidden" role="dialog" aria-label="Install MingleLoop">
+  <div class="modal-card small install-card">
+    <button class="modal-close" id="installClose" aria-label="Close">&times;</button>
+    <img class="logo-img" src="/logo.png" alt="" width="96" height="96" />
+    <h3>Install MingleLoop</h3>
+    <p>Add it to your home screen. It opens full screen, like an app.</p>
+    <p class="install-steps hidden" id="installSteps"></p>
+    <button class="btn-primary big" id="installNow">Install app</button>
+    <button class="btn-ghost" id="installLater">Not now</button>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js" defer></script>
 <script src="/app.js"></script>
+<script src="/pwa.js"></script>
 </body>
 </html>

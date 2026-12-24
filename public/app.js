@@ -106,6 +106,7 @@
       $(`#view-${btn.dataset.view}`).classList.add('active');
       $('#mobileTitle').textContent = btn.querySelector('span').textContent;
       closeMobileSidebar();
+      if (btn.dataset.view === 'status') loadStatus();
       if (btn.dataset.view === 'friends') socket.emit('live:get');
       if (btn.dataset.view === 'friends' && currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
       if (btn.dataset.view === 'leaderboard') loadLeaderboard($('.lb-tab.active').dataset.game);
@@ -139,6 +140,7 @@
   function connectSocket() {
     socket = io();
     socket.on('stats:update', applyStats);
+    socket.on('status:changed', () => { if ($('#view-status').classList.contains('active')) loadStatus(); });
     socket.on('connect', () => {
       loadFriends(); loadFriendRequests();
       if (currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
@@ -330,6 +332,7 @@
         ${buildReactionTrigger(msg)}
       </div>`;
     box.appendChild(el);
+    hydrateMedia(el);
     bindReactionTrigger(el, msg, 'random');
     box.scrollTop = box.scrollHeight;
   }
@@ -488,6 +491,9 @@
   }
   $('#dmBackBtn').onclick = () => {
     $('.dm-pane').classList.remove('mobile-active');
+    currentDmFriend = null;
+    $('#dmChat').classList.add('hidden'); $('#dmEmpty').classList.remove('hidden');
+    $$('.friend-item').forEach(el => el.classList.remove('active'));
   };
   $('#dmForm').onsubmit = (e) => {
     e.preventDefault();
@@ -520,6 +526,7 @@
         ${buildReactionTrigger(msg)}
       </div>`;
     box.appendChild(el);
+    hydrateMedia(el);
     bindReactionTrigger(el, msg, 'dm');
     box.scrollTop = box.scrollHeight;
   }
@@ -535,7 +542,25 @@
     adult: ['🍻|Drunk texting', '🥴|Wasted AF', '🤬|WTF?!', '🖕|Screw you (with love)', '💩|Bullsh*t', '😈|Bad influence', '🍷|Wine o’clock', '🤮|Hangover from hell', '🙄|No sh*t, Sherlock', '🔥|Hot mess', '💸|Broke as hell', '😏|You wish']
   };
   STICKERS.funny.push('🐔|Why tho', '🗿|Bruh', '🐸|Not my problem', '🤡|Me, trusting again', '🛌|Adulting? No.', '👀|I saw that');
+  const MEDIA = /^(\/uploads\/s_\d+_[0-9a-f]{16}\.(png|jpg|gif|webp|webm|json)|\/stickers\/[a-z]+\.svg)$/;
+  const ANIMATED = ['heart','laugh','love','cry','fire','party','cool','sleep','wow','star'].map(n => `/stickers/${n}.svg`);
+  function mediaEl(url) {
+    const el = document.createElement(url.endsWith('.webm') ? 'video' : url.endsWith('.json') ? 'div' : 'img');
+    el.className = 'media-sticker';
+    if (url.endsWith('.webm')) Object.assign(el, { src: url, autoplay: true, loop: true, muted: true, playsInline: true });
+    else if (url.endsWith('.json')) {
+      if (window.lottie) window.lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, path: url });
+      else el.textContent = '🎞️';
+    } else { el.src = url; el.alt = 'sticker'; }
+    return el;
+  }
+  // media messages are filled in after the bubble is in the DOM
+  function hydrateMedia(root) {
+    root.querySelectorAll('[data-media]').forEach(slot => slot.replaceWith(mediaEl(slot.dataset.media)));
+  }
   function stickerHtml(content) {
+    const url = content.replace('::sticker::', '');
+    if (MEDIA.test(url)) return `<div class="msg-media"><span data-media="${url}"></span></div>`;
     const [art, text] = content.replace('::sticker::', '').split('|');
     return `<div class="msg-sticker">${escapeHtml(art)}${text ? `<b>${escapeHtml(text)}</b>` : ''}</div>`;
   }
@@ -560,6 +585,11 @@
   function renderStickerGrid() {
     const grid = $('#stickerGrid');
     grid.innerHTML = '';
+    const custom = currentStickerCat === 'mine' || currentStickerCat === 'gifs';
+    $('#packTools').classList.toggle('hidden', !custom);
+    grid.classList.toggle('media', custom || currentStickerCat === 'animated');
+    if (currentStickerCat === 'animated') return ANIMATED.forEach(url => grid.appendChild(mediaItem(url)));
+    if (custom) return renderPacks(grid, currentStickerCat);
     let list = [];
     if (currentStickerCat === 'all') {
       Object.entries(STICKERS).forEach(([k, arr]) => { if (k !== 'adult') list.push(...arr); });
@@ -576,6 +606,122 @@
       grid.appendChild(el);
     });
   }
+  function mediaItem(url, id) {
+    const el = document.createElement('div');
+    el.className = 'sticker-item';
+    el.appendChild(mediaEl(url));
+    el.onclick = () => sendSticker(url);
+    if (id) {
+      const x = document.createElement('button');
+      x.className = 'sticker-del'; x.textContent = '×'; x.title = 'Remove';
+      x.onclick = async (e) => {
+        e.stopPropagation();
+        await fetch(`/api/stickers/${id}`, { method: 'DELETE' });
+        renderStickerGrid();
+      };
+      el.appendChild(x);
+    }
+    return el;
+  }
+  let packRender = 0;
+  async function renderPacks(grid, cat) {
+    const ticket = ++packRender;
+    const res = await fetch('/api/stickers');
+    if (ticket !== packRender || cat !== currentStickerCat || !res.ok) return;
+    const all = (await res.json()).stickers.filter(s => s.url.endsWith('.gif') === (cat === 'gifs'));
+    if (ticket !== packRender || cat !== currentStickerCat) return;
+    grid.innerHTML = all.length ? '' : `<p class="empty grid-wide">${cat === 'gifs' ? 'No GIFs yet. Add .gif files above.' : 'No packs yet. Import from Telegram or add files.'}</p>`;
+    let pack = null;
+    all.forEach(s => {
+      if (s.pack !== pack) {
+        pack = s.pack;
+        const h = document.createElement('h4'); h.className = 'grid-wide'; h.textContent = pack; grid.appendChild(h);
+      }
+      grid.appendChild(mediaItem(s.url, s.id));
+    });
+  }
+  async function packRequest(url, options, button) {
+    button.classList.add('busy');
+    try {
+      const res = await fetch(url, options);
+      const data = await res.json();
+      toast(res.ok ? `Added ${data.added}${data.failed ? `, ${data.failed} failed` : ''}` : data.error || 'Failed');
+      renderStickerGrid();
+    } catch { toast('Upload failed'); }
+    button.classList.remove('busy');
+  }
+  $('#tgImport').onclick = () => {
+    const link = $('#tgLink').value.trim();
+    if (link) packRequest('/api/stickers/telegram', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link })
+    }, $('#tgImport'));
+  };
+  $('#packFiles').onchange = (e) => {
+    const fd = new FormData();
+    fd.append('pack', $('#packName').value);
+    [...e.target.files].slice(0, 30).forEach(f => fd.append('files', f));
+    e.target.value = '';
+    packRequest('/api/stickers', { method: 'POST', body: fd }, $('#tgImport'));
+  };
+
+  // ========== STATUS FEED ==========
+  const miniAvatar = u => avatarHtml({ displayName: u.display_name, avatarColor: u.avatar_color, avatarUrl: u.avatar_url });
+  async function loadStatus() {
+    const res = await fetch('/api/status');
+    if (!res.ok) return;
+    const { posts } = await res.json();
+    const feed = $('#statusFeed');
+    // keep half-typed comments across live refreshes
+    const drafts = {};
+    feed.querySelectorAll('.comment-form input').forEach(i => { drafts[i.dataset.id] = [i.value, i === document.activeElement]; });
+    feed.innerHTML = posts.length ? '' : '<p class="empty">No posts yet. Share the first one.</p>';
+    posts.forEach(p => {
+      const el = document.createElement('article');
+      el.className = 'post';
+      el.innerHTML = `
+        <header>${miniAvatar(p.author)}<div><div class="friend-name">${escapeHtml(p.author.display_name)}</div>
+          <div class="friend-status">${new Date(p.created_at * 1000).toLocaleString()} · <i class="fas fa-${p.audience === 'friends' ? 'user-group' : 'earth-asia'}"></i></div></div>
+          ${p.mine ? '<button class="icon-btn del" title="Delete"><i class="fas fa-trash"></i></button>' : ''}</header>
+        ${p.text ? `<p class="post-text">${escapeHtml(p.text)}</p>` : ''}
+        ${p.image_url ? `<img class="post-img" src="${escapeHtml(p.image_url)}" alt="" loading="lazy"/>` : ''}
+        <div class="post-actions"><button class="like ${p.liked ? 'on' : ''}"><i class="fas fa-heart"></i> ${p.likes}</button>
+          <span><i class="fas fa-comment"></i> ${p.comments.length}</span></div>
+        ${p.comments.map(c => `<div class="comment"><b>${escapeHtml(c.author.display_name)}</b> ${escapeHtml(c.text)}</div>`).join('')}
+        <form class="comment-form"><input data-id="${p.id}" maxlength="300" placeholder="Write a comment..." /><button type="submit"><i class="fas fa-paper-plane"></i></button></form>`;
+      const act = async (path, options) => { await fetch(`/api/status/${p.id}${path}`, options); loadStatus(); };
+      el.querySelector('.like').onclick = () => act('/like', { method: 'POST' });
+      const del = el.querySelector('.del');
+      if (del) del.onclick = () => { if (confirm('Delete this post?')) act('', { method: 'DELETE' }); };
+      const input = el.querySelector('.comment-form input');
+      el.querySelector('.comment-form').onsubmit = (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = '';
+        act('/comment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      };
+      feed.appendChild(el);
+      if (drafts[p.id]) { input.value = drafts[p.id][0]; if (drafts[p.id][1]) input.focus(); }
+    });
+  }
+  $('#statusImage').onchange = (e) => { $('#statusFileName').textContent = e.target.files[0]?.name.slice(0, 16) || 'Photo'; };
+  $('#statusForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#statusForm button[type="submit"]');
+    const fd = new FormData();
+    fd.append('text', $('#statusText').value);
+    fd.append('audience', $('#statusAudience').value);
+    if ($('#statusImage').files[0]) fd.append('image', $('#statusImage').files[0]);
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/status', { method: 'POST', body: fd });
+      if (!res.ok) toast((await res.json()).error || 'Post failed');
+      else { $('#statusText').value = ''; $('#statusImage').value = ''; $('#statusFileName').textContent = 'Photo'; loadStatus(); }
+    } catch { toast('Post failed'); }
+    btn.disabled = false;
+  };
+  $('#miniRandomBtn').onclick = () => $('#randomChat').classList.toggle('mini');
+
   $$('.sticker-cat').forEach(cat => {
     cat.onclick = () => {
       if (cat.dataset.cat === 'adult' && !confirm('This pack has swearing and adult humor. Are you 18+?')) return;
