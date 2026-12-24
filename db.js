@@ -96,4 +96,9 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room, id);
 `);
 
+// columns added after the first release
+for (const col of ['cover_url', 'location', 'website']) {
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT DEFAULT ''`);
+}
+
 module.exports = db;

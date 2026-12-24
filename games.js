@@ -21,6 +21,10 @@ function createGameRoom(roomId, type, playerA, playerB) {
     state.meta.scores = [0, 0];
   } else if (type === 'ludo') {
     state.meta.positions = [0, 0];
+  } else if (type === 'penalty') {
+    Object.assign(state.meta, { kick: 0, picks: [null, null], goals: [0, 0], last: null });
+  } else if (type === 'boxing') {
+    Object.assign(state.meta, { hp: [100, 100], ev: null });
   } else if (type === 'tap') {
     state.meta.pull = 0; // -20 = player 0 wins, 20 = player 1 wins
   } else if (type === 'bomb') {
@@ -87,7 +91,7 @@ function endGame(roomId) { gameRooms.delete(roomId); }
 function makeMove(roomId, playerIdx, move) {
   const g = gameRooms.get(roomId);
   if (!g || g.ended) return { error: 'Game ended' };
-  if (!['rps', 'tap', 'bomber', 'puzzle', 'couple'].includes(g.type) && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
+  if (!['rps', 'tap', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing'].includes(g.type) && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
 
   if (g.type === 'tictactoe') {
     const cell = move.cell;
@@ -128,6 +132,7 @@ function makeMove(roomId, playerIdx, move) {
     if (g.meta.picks[playerIdx]) return { error: 'Already picked' };
     g.meta.picks[playerIdx] = pick;
     if (g.meta.picks[0] && g.meta.picks[1]) {
+      g.meta.last = [...g.meta.picks];
       const result = rpsResult(g.meta.picks[0], g.meta.picks[1]);
       if (result === 0) g.meta.scores[0]++;
       else if (result === 1) g.meta.scores[1]++;
@@ -145,6 +150,7 @@ function makeMove(roomId, playerIdx, move) {
   if (g.type === 'ludo') {
     const dice = Math.floor(Math.random() * 6) + 1;
     g.meta.positions[playerIdx] += dice;
+    g.meta.dice = dice;
     if (g.meta.positions[playerIdx] >= 50) {
       g.ended = true;
       g.winner = playerIdx;
@@ -209,6 +215,38 @@ function makeMove(roomId, playerIdx, move) {
       m.picks = [null, null];
       if (++m.i >= m.q.length) { g.ended = true; g.winner = -1; }
     }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'penalty') {
+    const m = g.meta;
+    if (!['left', 'center', 'right'].includes(move.dir) || m.picks[playerIdx]) return { ok: true, state: g };
+    m.picks[playerIdx] = move.dir;
+    if (m.picks[0] && m.picks[1]) {
+      const s = m.kick % 2, shot = m.picks[s], dive = m.picks[1 - s];
+      if (shot !== dive) m.goals[s]++;
+      m.last = { shot, dive, goal: shot !== dive };
+      m.picks = [null, null];
+      m.kick++;
+      // 5 kicks each, then sudden death in pairs
+      if (m.kick >= 10 && m.kick % 2 === 0 && m.goals[0] !== m.goals[1]) { g.ended = true; g.winner = m.goals[0] > m.goals[1] ? 0 : 1; }
+    }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'boxing') {
+    const act = move.act, now = Date.now();
+    g.cool ||= [0, 0]; g.guard ||= [0, 0];
+    if (!['punch', 'block'].includes(act) || now < g.cool[playerIdx]) return { ok: true, state: g };
+    let blocked = false;
+    if (act === 'block') { g.guard[playerIdx] = now + 700; g.cool[playerIdx] = now + 1100; }
+    else {
+      g.cool[playerIdx] = now + 500; g.guard[playerIdx] = 0;
+      blocked = now < g.guard[1 - playerIdx];
+      g.meta.hp[1 - playerIdx] = Math.max(0, g.meta.hp[1 - playerIdx] - (blocked ? 1 : 8));
+      if (!g.meta.hp[1 - playerIdx]) { g.ended = true; g.winner = playerIdx; }
+    }
+    g.meta.ev = { n: (g.meta.ev?.n || 0) + 1, by: playerIdx, kind: act, blocked };
     return { ok: true, state: g };
   }
 

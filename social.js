@@ -12,7 +12,7 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
   const live = "created_at > strftime('%s','now') - 86400";
   const isFriend = (a, b) => !!db.prepare(`SELECT 1 FROM friendships WHERE status='accepted'
     AND ((user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?))`).get(a, b, b, a);
-  const user = id => db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, interests FROM users WHERE id=? AND banned=0').get(id);
+  const user = id => db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, interests, cover_url, location, website FROM users WHERE id=? AND banned=0').get(id);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('image');
   const unlink = url => url && fs.unlink(path.join(UPLOAD_DIR, path.basename(url)), () => {});
 
@@ -46,6 +46,17 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
     res.json({ ok: true });
   }));
 
+  app.post('/api/me/cover', requireAuth, (req, res) => upload(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    const m = req.file && prepareMedia(req.file.buffer);
+    if (!m || !['.png', '.jpg', '.gif', '.webp'].includes(m.ext)) return res.status(400).json({ error: 'Only images allowed' });
+    const name = `cover_${req.user.id}_${crypto.randomBytes(8).toString('hex')}${m.ext}`;
+    fs.writeFileSync(path.join(UPLOAD_DIR, name), m.data);
+    db.prepare('UPDATE users SET cover_url=? WHERE id=?').run(`/uploads/${name}`, req.user.id);
+    unlink(req.user.cover_url);
+    res.json({ ok: true });
+  }));
+
   app.get('/api/moments/me', requireAuth, (req, res) => res.json({ id: req.user.id }));
 
   app.delete('/api/moments/:id', requireAuth, (req, res) => {
@@ -63,7 +74,7 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
     const friend = id === me || isFriend(me, id);
     if (id !== me) db.prepare('INSERT OR IGNORE INTO profile_views VALUES (?,?)').run(me, id);
     res.json({
-      user: friend ? u : { ...u, bio: '', interests: '' }, friend,
+      user: friend ? u : { ...u, bio: '', interests: '', location: '', website: '' }, friend,
       friends: db.prepare("SELECT COUNT(*) n FROM friendships WHERE status='accepted' AND (user_id=? OR friend_id=?)").get(id, id).n,
       views: id === me ? db.prepare('SELECT COUNT(*) n FROM profile_views WHERE owner=?').get(id).n : null,
       posts: friend ? db.prepare('SELECT text, image_url, created_at FROM statuses WHERE user_id=? ORDER BY id DESC LIMIT 30').all(id) : []

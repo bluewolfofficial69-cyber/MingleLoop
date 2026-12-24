@@ -85,6 +85,9 @@ function publicUser(row) {
     avatarColor: row.avatar_color,
     avatarUrl: row.avatar_url,
     bio: row.bio,
+    coverUrl: row.cover_url,
+    location: row.location,
+    website: row.website,
     interests: row.interests,
     gender: row.gender,
     isAdmin: !!row.is_admin,
@@ -210,16 +213,21 @@ app.get('/api/me', (req, res) => {
 });
 
 app.patch('/api/me', requireAuth, (req, res) => {
-  const { displayName, bio, interests, gender, avatarColor } = req.body || {};
+  const { displayName, bio, interests, gender, avatarColor, location, website } = req.body || {};
+  const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : null;
+  let site = text(website, 120);
+  if (site && !/^https?:\/\//i.test(site)) site = 'https://' + site;
   db.prepare(`
     UPDATE users SET
       display_name = COALESCE(?, display_name),
       bio = COALESCE(?, bio),
       interests = COALESCE(?, interests),
       gender = COALESCE(?, gender),
-      avatar_color = COALESCE(?, avatar_color)
+      avatar_color = COALESCE(?, avatar_color),
+      location = COALESCE(?, location),
+      website = COALESCE(?, website)
     WHERE id = ?
-  `).run(displayName || null, bio ?? null, interests ?? null, gender || null, /^#[0-9a-f]{6}$/i.test(avatarColor) ? avatarColor : null, req.user.id);
+  `).run(displayName || null, bio ?? null, interests ?? null, gender || null, /^#[0-9a-f]{6}$/i.test(avatarColor) ? avatarColor : null, text(location, 60), site, req.user.id);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: publicUser(user) });
 });
@@ -567,7 +575,7 @@ io.on('connection', (socket) => {
   // ---- 1v1 games ----
   socket.on('game:invite', ({ toUserId, gameType }) => {
     toUserId = +toUserId;
-    const validGames = ['tictactoe', 'connect4', 'rps', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple'];
+    const validGames = ['tictactoe', 'connect4', 'rps', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing'];
     if (!toUserId || !validGames.includes(gameType)) {
       socket.emit('game:invite-failed', { reason: 'Invalid invite' });
       return;
@@ -657,7 +665,7 @@ io.on('connection', (socket) => {
       const pid = playerIds[i];
       for (const sid of (onlineUsers.get(pid) || [])) {
         // hide the opponent's rock/paper/scissors pick until both have chosen
-        const state = ['rps', 'couple'].includes(g.type) && !g.ended
+        const state = ['rps', 'couple', 'penalty'].includes(g.type) && !g.ended
           ? { ...g, meta: { ...g.meta, picks: g.meta.picks.map((p, j) => (j === i ? p : null)) } }
           : g;
         io.to(sid).emit('game:state', { roomId, state: { ...state, players: playerIds.map(userSnapshot) }, myIdx: i });
