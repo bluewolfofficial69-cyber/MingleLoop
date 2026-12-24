@@ -475,7 +475,7 @@ io.on('connection', (socket) => {
   });
 
   // ---- random matchmaking ----
-  socket.on('random:start', ({ interests, gender }) => {
+  function startMatching({ interests, gender }) {
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     if (!user || user.banned) return;
     const entry = {
@@ -501,6 +501,14 @@ io.on('connection', (socket) => {
       socket.emit('random:waiting', { position: queueSize() });
     }
     broadcastStats();
+  }
+
+  socket.on('random:start', startMatching);
+
+  // "Next" skips the current stranger and immediately re-queues for a new one in one step
+  socket.on('random:next', ({ roomId, interests, gender }) => {
+    if (roomId) leaveRandomRoom(roomId, { notifyOther: true, event: 'random:left' });
+    startMatching({ interests, gender });
   });
 
   socket.on('random:cancel', () => {
