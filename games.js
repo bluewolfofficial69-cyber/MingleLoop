@@ -1,4 +1,5 @@
 const gameRooms = new Map();
+const secrets = new WeakMap(); // never sent to clients
 
 function createGameRoom(roomId, type, playerA, playerB) {
   const state = {
@@ -20,9 +21,64 @@ function createGameRoom(roomId, type, playerA, playerB) {
     state.meta.scores = [0, 0];
   } else if (type === 'ludo') {
     state.meta.positions = [0, 0];
+  } else if (type === 'tap') {
+    state.meta.pull = 0; // -20 = player 0 wins, 20 = player 1 wins
+  } else if (type === 'bomb') {
+    state.meta.low = 1; state.meta.high = 100;
+    secrets.set(state, 1 + Math.floor(Math.random() * 100));
+  }
+  if (type === 'bomber') {
+    state.board = Array.from({ length: 81 }, (_, i) => (Math.floor(i / 9) % 2 && i % 2 ? 2 : // wall
+      ![0, 1, 9, 80, 79, 71].includes(i) && Math.random() < 0.35 ? 1 : 0)); // crate
+    Object.assign(state.meta, { pos: [0, 80], bombs: [null, null], fire: [] });
+  } else if (type === 'puzzle') {
+    let t = [1, 2, 3, 4, 5, 6, 7, 8, 0];
+    for (let i = 0, prev = -1; i < 80 || t.join('') === '123456780'; i++) {
+      const e = t.indexOf(0), n = near(e).filter(x => x !== prev);
+      const x = n[Math.floor(Math.random() * n.length)];
+      [t[e], t[x]] = [t[x], t[e]]; prev = e;
+    }
+    state.meta.boards = [[...t], [...t]];
+  } else if (type === 'couple') {
+    const q = [...COUPLE].sort(() => Math.random() - 0.5).slice(0, 5);
+    Object.assign(state.meta, { q, i: 0, picks: [null, null], match: 0, last: '' });
   }
   gameRooms.set(roomId, state);
   return state;
+}
+
+// sliding puzzle neighbours
+function near(e) { return [e - 3, e + 3, e % 3 ? e - 1 : -1, e % 3 < 2 ? e + 1 : -1].filter(x => x >= 0 && x < 9); }
+
+const COUPLE = `ছুটিতে কোথায়?|পাহাড় 🏔️|সমুদ্র 🌊
+ডেটে কী খাবে?|ফুচকা 😋|বিরিয়ানি 🍛
+ঝগড়ার পর কে আগে কথা বলবে?|আমি 🙋|তুমি 👉
+পছন্দের সময়?|বৃষ্টির বিকেল 🌧️|শীতের সকাল ☀️
+উপহার কোনটা?|চিঠি 💌|ফুল 🌹
+রাতে কী করবে?|মুভি 🎬|লম্বা গল্প 💬
+ঘুরবে কীভাবে?|রিকশা 🛺|বাইক 🏍️
+বেশি রোমান্টিক কী?|চমক 🎁|রোজ খোঁজ নেওয়া 📞
+ঘরে রান্না করবে কে?|আমি 👩‍🍳|তুমি 🍳
+পোষা প্রাণী?|বিড়াল 🐱|কুকুর 🐶`.split('\n').map(l => l.split('|'));
+
+// called by the server when a bomb's fuse runs out
+function explode(roomId, p) {
+  const g = gameRooms.get(roomId);
+  if (!g || g.ended || g.meta.bombs[p] === null) return null;
+  const at = g.meta.bombs[p], fire = [at];
+  g.meta.bombs[p] = null;
+  for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (let k = 1; k <= 2; k++) {
+      const r = Math.floor(at / 9) + dr * k, c = at % 9 + dc * k, i = r * 9 + c;
+      if (r < 0 || r > 8 || c < 0 || c > 8 || g.board[i] === 2) break;
+      fire.push(i);
+      if (g.board[i] === 1) { g.board[i] = 0; break; }
+    }
+  }
+  g.meta.fire = fire;
+  const hit = g.meta.pos.map(x => fire.includes(x));
+  if (hit[0] || hit[1]) { g.ended = true; g.winner = hit[0] && hit[1] ? -1 : hit[0] ? 1 : 0; }
+  return g;
 }
 
 function getGame(roomId) { return gameRooms.get(roomId); }
@@ -31,7 +87,7 @@ function endGame(roomId) { gameRooms.delete(roomId); }
 function makeMove(roomId, playerIdx, move) {
   const g = gameRooms.get(roomId);
   if (!g || g.ended) return { error: 'Game ended' };
-  if (g.type !== 'rps' && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
+  if (!['rps', 'tap', 'bomber', 'puzzle', 'couple'].includes(g.type) && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
 
   if (g.type === 'tictactoe') {
     const cell = move.cell;
@@ -98,6 +154,64 @@ function makeMove(roomId, playerIdx, move) {
     return { ok: true, state: g, dice };
   }
 
+  if (g.type === 'tap') {
+    const now = Date.now(), last = (g.lastTap ||= [0, 0]);
+    if (now - last[playerIdx] < 70) return { ok: true, state: g }; // ignore auto-clickers
+    last[playerIdx] = now;
+    g.meta.pull += playerIdx === 0 ? -1 : 1;
+    if (Math.abs(g.meta.pull) >= 20) { g.ended = true; g.winner = playerIdx; }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'bomb') {
+    const n = move.n, secret = secrets.get(g);
+    if (!Number.isInteger(n) || n < g.meta.low || n > g.meta.high) return { error: `Pick ${g.meta.low}-${g.meta.high}` };
+    if (n === secret) { g.ended = true; g.winner = 1 - playerIdx; g.meta.boom = n; }
+    else {
+      if (n < secret) g.meta.low = n + 1; else g.meta.high = n - 1;
+      g.turn = 1 - g.turn;
+    }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'bomber') {
+    const { pos, bombs } = g.meta, at = pos[playerIdx];
+    if (move.drop) {
+      if (bombs[playerIdx] !== null) return { ok: true, state: g };
+      bombs[playerIdx] = at;
+      return { ok: true, state: g, fuse: true };
+    }
+    const d = { up: -9, down: 9, left: -1, right: 1 }[move.dir], to = at + d;
+    const now = Date.now(), last = (g.lastStep ||= [0, 0]);
+    const sameRow = Math.abs(d) === 9 || Math.floor(to / 9) === Math.floor(at / 9);
+    if (now - last[playerIdx] >= 100 && to >= 0 && to < 81 && sameRow && !g.board[to]) {
+      pos[playerIdx] = to; last[playerIdx] = now; g.meta.fire = [];
+    }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'puzzle') {
+    const t = g.meta.boards[playerIdx], e = t.indexOf(0);
+    if (!near(e).includes(move.tile)) return { ok: true, state: g };
+    [t[e], t[move.tile]] = [t[move.tile], t[e]];
+    if (t.join('') === '123456780') { g.ended = true; g.winner = playerIdx; }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'couple') {
+    const m = g.meta;
+    if (![1, 2].includes(move.pick) || move.q !== m.i || m.picks[playerIdx]) return { ok: true, state: g };
+    m.picks[playerIdx] = move.pick;
+    if (m.picks[0] && m.picks[1]) {
+      const same = m.picks[0] === m.picks[1];
+      if (same) m.match++;
+      m.last = same ? '💞 মিলে গেছে!' : '🙈 মিলল না';
+      m.picks = [null, null];
+      if (++m.i >= m.q.length) { g.ended = true; g.winner = -1; }
+    }
+    return { ok: true, state: g };
+  }
+
   return { error: 'Unknown game' };
 }
 
@@ -138,4 +252,4 @@ function rpsResult(a, b) {
 
 function gamesOf(userId) { return [...gameRooms].filter(([, g]) => g.players.includes(userId)); }
 
-module.exports = { gamesOf, createGameRoom, getGame, endGame, makeMove };
+module.exports = { explode, gamesOf, createGameRoom, getGame, endGame, makeMove };

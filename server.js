@@ -11,7 +11,7 @@ const { Server } = require('socket.io');
 
 const db = require('./db');
 const { joinQueue, removeFromQueue, getRoom, endRoom, findRoomBySocket, queueSize, roomsCount } = require('./matchmaking');
-const { createGameRoom, getGame, endGame, makeMove, gamesOf } = require('./games');
+const { createGameRoom, getGame, endGame, makeMove, gamesOf, explode } = require('./games');
 
 const PORT = process.env.PORT || 3000;
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
@@ -122,6 +122,7 @@ function statsPayload() {
 }
 function broadcastStats() { io.emit('stats:update', statsPayload()); }
 
+db.exec('CREATE TABLE IF NOT EXISTS chat_themes (room TEXT PRIMARY KEY, theme TEXT)');
 const toUser = (id, event, data) => io.to(`u:${id}`).emit(event, data);
 const isBlocked = () => false; // blocking is turned off
 const card = u => ({
@@ -389,6 +390,16 @@ io.on('connection', (socket) => {
     markRead(room, withUserId);
     const messages = db.prepare('SELECT * FROM messages WHERE room = ? ORDER BY id DESC LIMIT 50').all(room).reverse();
     socket.emit('dm:history', { withUserId, messages: withReactions(messages) });
+    socket.emit('theme', { withUserId, theme: db.prepare('SELECT theme FROM chat_themes WHERE room=?').get(room)?.theme || '' });
+  });
+
+  // one theme per chat, shared by both people
+  socket.on('theme:set', ({ withUserId, theme } = {}) => {
+    withUserId = +withUserId;
+    if (!withUserId || !canDm(withUserId) || !['', 'love', 'ocean', 'sunset', 'forest', 'galaxy', 'candy', 'boishakh', 'night'].includes(theme)) return;
+    db.prepare('INSERT OR REPLACE INTO chat_themes (room, theme) VALUES (?, ?)').run(dmRoomName(userId, withUserId), theme);
+    toUser(userId, 'theme', { withUserId, theme });
+    toUser(withUserId, 'theme', { withUserId: userId, theme });
   });
   socket.on('dm:read', ({ withUserId }) => markRead(dmRoomName(userId, +withUserId), +withUserId));
 
@@ -521,7 +532,7 @@ io.on('connection', (socket) => {
   // ---- 1v1 games ----
   socket.on('game:invite', ({ toUserId, gameType }) => {
     toUserId = +toUserId;
-    const validGames = ['tictactoe', 'connect4', 'rps', 'ludo'];
+    const validGames = ['tictactoe', 'connect4', 'rps', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple'];
     if (!toUserId || !validGames.includes(gameType)) {
       socket.emit('game:invite-failed', { reason: 'Invalid invite' });
       return;
@@ -593,6 +604,13 @@ io.on('connection', (socket) => {
     if (playerIdx === -1) { socket.emit('game:error', { message: 'Not your game' }); return; }
     const result = makeMove(roomId, playerIdx, move || {});
     if (result.error) { socket.emit('game:error', { message: result.error }); return; }
+    publish(g);
+    if (result.fuse) setTimeout(() => {
+      if (getGame(roomId) === g && explode(roomId, playerIdx)) publish(g);
+    }, 2000);
+
+    function publish(g) {
+    const playerIds = g.players;
     if (g.ended) {
       if (g.winner >= 0) {
         db.prepare('INSERT INTO game_scores (user_id, game, score) VALUES (?, ?, 1)').run(playerIds[g.winner], g.type);
@@ -604,11 +622,12 @@ io.on('connection', (socket) => {
       const pid = playerIds[i];
       for (const sid of (onlineUsers.get(pid) || [])) {
         // hide the opponent's rock/paper/scissors pick until both have chosen
-        const state = g.type === 'rps' && !g.ended
+        const state = ['rps', 'couple'].includes(g.type) && !g.ended
           ? { ...g, meta: { ...g.meta, picks: g.meta.picks.map((p, j) => (j === i ? p : null)) } }
           : g;
         io.to(sid).emit('game:state', { roomId, state: { ...state, players: playerIds.map(userSnapshot) }, myIdx: i });
       }
+    }
     }
   });
 
