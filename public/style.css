@@ -1219,3 +1219,41 @@ button:hover>i,button:active>i{transform:scale(1.2) rotate(-8deg)}
 @keyframes tick{to{transform:scale(1.18)}}
 @keyframes boom{from{transform:scale(.2)}to{transform:scale(1.3);opacity:0}}
 @keyframes shake{20%,60%{transform:translateY(-22px)}40%,80%{transform:translateY(8px)}}
+
+.rules-modal ol,.invite-rules{text-align:left;padding-left:20px;margin:12px 0;line-height:1.55;font-size:14px}
+.game-card{border:1px solid var(--border);border-radius:18px;transition:transform .2s}
+.game-card:active{transform:scale(.98)}
+.game-card .game-icon{box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 8px 18px rgba(0,0,0,.35)}
+.game-card .game-icon i{animation:icon 2.4s ease-in-out infinite}
+@keyframes icon{0%,60%,100%{transform:none}70%{transform:rotate(-14deg) scale(1.12)}85%{transform:rotate(10deg)}}
+@media (prefers-reduced-motion:reduce){.game-card .game-icon i{animation:none}}
+
+.race-view{width:100%;min-height:300px;border-radius:16px;overflow:hidden}.race-view canvas{display:block;max-width:100%}.race-hud{font-weight:700}
+
+/* shared 3D game look */
+.rules-modal{z-index:10000}
+.how-btn{display:block;margin:0 auto 10px;padding:8px 16px;border-radius:99px;border:1px solid var(--border-strong);background:var(--bg-3);color:inherit;cursor:pointer}
+#gameContainer h3 i,#liveGameContainer h3 i{display:inline-block;animation:icon 2.4s ease-in-out infinite}
+#gameContainer button,#liveGameContainer button{border-radius:14px;box-shadow:0 5px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.22);transition:transform .08s,box-shadow .08s}
+#gameContainer button:active,#liveGameContainer button:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.45)}
+#gameContainer .game-board,#liveGameContainer [class$="-board"]{perspective:700px}
+.memory-card,#liveGameContainer [data-t],#liveGameContainer [data-c]{box-shadow:0 6px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.2)}
+.memory-card.flipped{animation:flip .4s}
+.game-card .game-icon{transform:perspective(200px) rotateX(14deg) rotateY(-14deg)}
+#gameContainer .game-score,#liveGameContainer .game-score{text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 18px var(--accent-glow);animation:drop .35s}
+@keyframes flip{from{transform:rotateY(90deg)}}
+
+/* games open only from a chat */
+#playGamesBtn{display:none!important}
+#inviteGameList{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-height:60vh;overflow-y:auto;padding:4px}
+#inviteGameList button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding:12px 4px;font-size:12px;line-height:1.25;text-align:center;border-radius:18px;border:1px solid var(--border);background:var(--bg-3)}
+#inviteGameList button i{display:grid;place-items:center;width:52px;height:52px;margin:0;border-radius:17px;font-size:22px;color:#fff;background:linear-gradient(145deg,#ff6b9d,#7c3aed);box-shadow:0 6px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.35)}
+#inviteGameList button:nth-child(3n+2) i{background:linear-gradient(145deg,#38bdf8,#4338ca)}
+#inviteGameList button:nth-child(3n) i{background:linear-gradient(145deg,#fbbf24,#ea580c)}
+
+canvas.g3{display:block;margin:8px auto;max-width:100%;border-radius:18px;background:radial-gradient(circle at 50% 30%,#334155,#0f172a);touch-action:manipulation}
+
+.esc-view{width:100%}
+.esc-pad{display:grid;grid-template-columns:repeat(3,64px);justify-content:center;gap:8px;touch-action:none;user-select:none}
+.esc-pad button{height:52px;touch-action:none}
+.esc-pad .up{grid-column:2}.esc-pad .left{grid-column:1}

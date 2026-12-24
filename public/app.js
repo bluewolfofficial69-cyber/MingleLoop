@@ -921,6 +921,7 @@
   $('#inviteGameClose').onclick = () => $('#inviteGameModal').classList.add('hidden');
   $$('#inviteGameList button').forEach(b => b.onclick = () => {
     if (!currentDmFriend) return;
+    if (b.dataset.game) { $('#inviteGameModal').classList.add('hidden'); return openSoloGame(b.dataset.game); }
     socket.emit('game:invite', { toUserId: currentDmFriend.id, gameType: b.dataset.type });
     $('#inviteGameModal').classList.add('hidden');
   });
@@ -1100,13 +1101,13 @@
   };
   function openSoloGame(name) {
     if (name === 'fun') {
-      if (!currentDmFriend) { showPane('chats'); toast('Pick a chat, then tap the 🎲 button'); return; }
+      if (!currentDmFriend) { showPane('chats'); toast('Pick a chat, then tap the button'); return; }
       $('#dmPlayfulBtn').click();
       return;
     }
-    if (['rps', 'tictactoe', 'connect4', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing'].includes(name)) {
+    if (['rps', 'tictactoe', 'connect4', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing', 'race'].includes(name)) {
       if (!currentDmFriend) {
-        showPane('chats'); toast('Pick a chat, then tap the 🎮 button');
+        showPane('chats'); toast('Pick a chat, then tap the button');
         return;
       }
       socket.emit('game:invite', { toUserId: currentDmFriend.id, gameType: name });
@@ -1115,6 +1116,7 @@
     $('#gameModal').classList.remove('hidden');
     const c = $('#gameContainer'); c.innerHTML = '';
     fetch('/api/game/played', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    if (name === 'escape') window.Escape(c);
     if (name === 'reaction') startReaction(c);
     if (name === 'memory') startMemory(c);
     if (name === 'guess') startGuess(c);
@@ -1157,7 +1159,7 @@
   }
 
   function startMemory(c) {
-    const emojis = ['🍕','🚀','🎸','🐙','🌟','🍩','🎨','⚽'];
+    const emojis = ['rocket','guitar','star','fish','heart','bolt','leaf','futbol'].map(n => `<i class="fas fa-${n}"></i>`);
     const deck = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
     let flipped = [], matched = 0, moves = 0, lock = false;
     c.innerHTML = `
@@ -1172,7 +1174,7 @@
       card.className = 'memory-card'; card.textContent = '?';
       card.onclick = () => {
         if (lock || card.classList.contains('flipped') || card.classList.contains('matched')) return;
-        card.classList.add('flipped'); card.textContent = emoji;
+        card.classList.add('flipped'); card.innerHTML = emoji;
         flipped.push({ card, emoji });
         if (flipped.length === 2) {
           moves++; $('#memMoves').textContent = moves;
@@ -1180,7 +1182,7 @@
             flipped.forEach(f => f.card.classList.add('matched'));
             flipped = []; matched++;
             if (matched === emojis.length) setTimeout(() => {
-              toast(`🎉 Solved in ${moves} moves!`);
+              toast(`Solved in ${moves} moves!`);
             }, 300);
           } else {
             lock = true;
@@ -1216,10 +1218,10 @@
       if (!v || v < 1 || v > 100) return;
       attempts++; $('#guessAtt').textContent = attempts;
       if (v === secret) {
-        $('#guessHint').textContent = `🎉 Correct! (${attempts} tries)`;
+        $('#guessHint').textContent = `Correct! (${attempts} tries)`;
         $('#guessBtn').disabled = true;
-      } else if (v < secret) $('#guessHint').textContent = '⬆️ Higher';
-      else $('#guessHint').textContent = '⬇️ Lower';
+      } else if (v < secret) $('#guessHint').textContent = 'Higher';
+      else $('#guessHint').textContent = 'Lower';
       $('#guessInput').value = '';
     };
   }
@@ -1249,7 +1251,7 @@
         const wpm = Math.round((phrase.split(' ').length / elapsed) * 60);
         $('#typeWpm').textContent = wpm;
         input.disabled = true;
-        toast(`🎉 ${wpm} WPM!`);
+        toast(`${wpm} WPM!`);
       }
     };
     $('#typeRestart').onclick = () => startTyping(c);
@@ -1273,13 +1275,18 @@
     connect4: ['Connect Four', 'circle-dot'], ludo: ['Ludo Race', 'dice-d20'],
     tap: ['Tug of War', 'hand-pointer'], bomber: ['Bomber Friends', 'burst'],
     puzzle: ['Puzzle Race', 'puzzle-piece'], couple: ['Couple Match', 'heart'], bomb: ['Number Bomb', 'bomb'],
-    penalty: ['Penalty Shootout', 'futbol'], boxing: ['Boxing Match', 'hand-fist']
+    penalty: ['Penalty Shootout', 'futbol'], boxing: ['Boxing Match', 'hand-fist'], race: ['Turbo Race 3D', 'flag-checkered']
   };
   function renderLiveGame(state, myIdx) {
     const c = $('#liveGameContainer');
     const meP = state.players[myIdx];
     const oppP = state.players[1 - myIdx];
     const myTurn = state.turn === myIdx;
+    if (state.type === 'race' && !state.ended) {
+      const room = currentGameRoomId;
+      window.Race(room, state, myIdx, c, move => socket.emit('game:move', { roomId: room, move }));
+      return;
+    }
     let boardHTML = '';
 
     if (state.type === 'tictactoe') {
@@ -1299,9 +1306,9 @@
         </div>
         <p style="color:var(--text-dim);font-size:13px">Round ${state.meta.round} · First to 3</p>
         <div class="rps-choices">
-          <div class="rps-choice ${myPick === 'rock' ? 'picked' : ''}" data-pick="rock">✊</div>
-          <div class="rps-choice ${myPick === 'paper' ? 'picked' : ''}" data-pick="paper">✋</div>
-          <div class="rps-choice ${myPick === 'scissors' ? 'picked' : ''}" data-pick="scissors">✌️</div>
+          <div class="rps-choice ${myPick === 'rock' ? 'picked' : ''}" data-pick="rock"></div>
+          <div class="rps-choice ${myPick === 'paper' ? 'picked' : ''}" data-pick="paper"></div>
+          <div class="rps-choice ${myPick === 'scissors' ? 'picked' : ''}" data-pick="scissors"></div>
         </div>
         <p style="font-size:12px;color:var(--text-dim)">${myPick ? 'Waiting for opponent...' : 'Pick your move!'}</p>
       `;
@@ -1314,7 +1321,7 @@
             <div style="font-weight:700">${pos[myIdx]}</div>
           </div>
           <div class="ludo-lane">
-            <div class="ludo-token" style="left:${Math.min(pos[myIdx] * 2, 100)}%;background:${meP.avatarColor}">🎯</div>
+            <div class="ludo-token" style="left:${Math.min(pos[myIdx] * 2, 100)}%;background:${meP.avatarColor}"></div>
           </div>
         </div>
         <div class="ludo-track">
@@ -1323,43 +1330,43 @@
             <div style="font-weight:700">${pos[1 - myIdx]}</div>
           </div>
           <div class="ludo-lane">
-            <div class="ludo-token" style="left:${Math.min(pos[1 - myIdx] * 2, 100)}%;background:${oppP.avatarColor}">🎯</div>
+            <div class="ludo-token" style="left:${Math.min(pos[1 - myIdx] * 2, 100)}%;background:${oppP.avatarColor}"></div>
           </div>
         </div>
-        ${myTurn ? `<button class="game-btn" id="rollDiceBtn">🎲 Roll dice</button>` : '<p style="color:var(--text-dim)">Waiting for opponent...</p>'}
+        ${myTurn ? `<button class="game-btn" id="rollDiceBtn">Roll dice</button>` : '<p style="color:var(--text-dim)">Waiting for opponent...</p>'}
       `;
     }
 
     if (state.type === 'tap') {
       const toMe = (myIdx === 0 ? -1 : 1) * state.meta.pull; // + means I'm winning
-      boardHTML = `<div class="tug"><span>🏁 You</span><b style="left:${50 - toMe * 2.25}%">🪢</b><span>🏁</span></div>
-        ${state.ended ? '' : '<button class="game-btn tap-btn" id="tapBtn">👆 TAP!</button>'}`;
+      boardHTML = `<div class="tug"><span>You</span><b style="left:${50 - toMe * 2.25}%"></b><span></span></div>
+        ${state.ended ? '' : '<button class="game-btn tap-btn" id="tapBtn">TAP!</button>'}`;
     } else if (state.type === 'bomb') {
       const { low, high, boom } = state.meta;
-      boardHTML = state.ended ? `<div class="boom">💥 ${boom}</div>` : `<div class="bomb">💣</div>
+      boardHTML = state.ended ? `<div class="boom">${boom}</div>` : `<div class="bomb"></div>
         <p>${low} – ${high}</p>${state.turn === myIdx ? `<input id="bombNum" type="number" inputmode="numeric" min="${low}" max="${high}"/>
         <button class="game-btn" id="bombBtn">Pick</button>` : '<p>Waiting for opponent...</p>'}`;
     }
 
     if (state.type === 'bomber') {
       const { pos, bombs, fire } = state.meta;
-      boardHTML = `<p>You are 😎 · blast reaches 2 squares</p><div class="bm">${state.board.map((v, i) =>
-        `<i class="${fire.includes(i) ? 'fire' : v === 2 ? 'wall' : ''}">${pos[myIdx] === i ? '😎' : pos[1 - myIdx] === i ? '👻' : bombs.includes(i) ? '💣' : fire.includes(i) ? '🔥' : v === 1 ? '📦' : ''}</i>`).join('')}</div>
-        ${state.ended ? '' : `<div class="pad">${[['up', '⬆️'], ['left', '⬅️'], ['drop', '💣'], ['right', '➡️'], ['down', '⬇️']].map(([d, e]) => `<button class="${d}" data-d="${d}">${e}</button>`).join('')}</div>`}`;
+      boardHTML = `<p>You are · blast reaches 2 squares</p><div class="bm">${state.board.map((v, i) =>
+        `<i class="${fire.includes(i) ? 'fire' : v === 2 ? 'wall' : ''}">${pos[myIdx] === i ? '' : pos[1 - myIdx] === i ? '' : bombs.includes(i) ? '' : fire.includes(i) ? '' : v === 1 ? '' : ''}</i>`).join('')}</div>
+        ${state.ended ? '' : `<div class="pad">${[['up', ''], ['left', ''], ['drop', ''], ['right', ''], ['down', '']].map(([d, e]) => `<button class="${d}" data-d="${d}">${e}</button>`).join('')}</div>`}`;
     } else if (state.type === 'puzzle') {
       const [mine, theirs] = [myIdx, 1 - myIdx].map(p => state.meta.boards[p]);
       boardHTML = `<p>Order 1–8 first! Opponent: ${theirs.filter((v, i) => v === i + 1).length}/8</p>
         <div class="pz">${mine.map((v, i) => `<button data-t="${i}" class="${v ? '' : 'gap'}">${v || ''}</button>`).join('')}</div>`;
     } else if (state.type === 'couple') {
       const { q, i, picks, match, last } = state.meta;
-      boardHTML = state.ended ? `<div class="boom">💖 ${match * 20}%</div><p>${match}/${q.length} মিলেছে</p>`
+      boardHTML = state.ended ? `<div class="boom">${match * 20}%</div><p>${match}/${q.length} মিলেছে</p>`
         : `<p>${last}</p><h4>${i + 1}/${q.length}: ${q[i][0]}</h4>${picks[myIdx] ? '<p>সঙ্গীর উত্তরের অপেক্ষা…</p>'
         : [1, 2].map(n => `<button class="game-btn" data-c="${n}">${q[i][n]}</button>`).join('')}`;
     }
 
     const winnerText = state.type === 'couple' ? '' : state.ended
-      ? (state.winner === -1 ? '🤝 Draw!' :
-         state.winner === myIdx ? '🎉 You win!' : `😔 ${escapeHtml(oppP.displayName)} wins`)
+      ? (state.winner === -1 ? 'Draw!' :
+         state.winner === myIdx ? 'You win!' : `${escapeHtml(oppP.displayName)} wins`)
       : '';
 
     if (window.Arena[state.type]) boardHTML = window.Arena[state.type](state, myIdx);
@@ -1383,6 +1390,7 @@
         ${state.ended && (state.winner === myIdx || (state.type === 'couple' && state.meta.match >= Math.ceil(state.meta.q.length / 2))) ? '<div class="confetti"></div>' : ''}
       </div>
     `;
+    window.G3?.(currentGameRoomId, state, myIdx, c, move => socket.emit('game:move', { roomId: currentGameRoomId, move }));
     const confettiBox = c.querySelector('.confetti');
     if (confettiBox) {
       const colors = ['#6b8aff', '#ff6b9d', '#6bffb8', '#ffd77a', '#b86bff'];

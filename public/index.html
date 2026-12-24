@@ -168,8 +168,13 @@
           <input type="search" id="addFriendInput" name="user-search" placeholder="Type the exact username..." autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
           <button type="submit" aria-label="Search"><i class="fas fa-magnifying-glass"></i></button>
         </form>
-      <div class="seg"><button class="seg-btn active" data-pane="chats"><i class="fas fa-comment-dots"></i> Messages</button><button class="seg-btn" data-pane="games"><i class="fas fa-gamepad"></i> Games</button></div>
+      <div class="seg"><button class="seg-btn active" data-pane="chats"><i class="fas fa-comment-dots"></i> Messages</button></div>
 <div class="games-pane hidden" id="gamesPane"><div class="games-grid">
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#2563eb,#f97316)"><i class="fas fa-flag-checkered"></i></div>
+          <h3>Turbo Race 3D <span class="live-tag">1v1</span></h3><p>Race your friend and dodge the barriers.</p>
+          <button class="btn-primary play-btn" data-game="race"><i class="fas fa-play"></i> Play</button>
+        </div>
         <div class="game-card featured">
           <div class="game-icon" style="background:linear-gradient(135deg,#6b8aff,#ff6b9d)"><i class="fas fa-futbol"></i></div>
           <h3>Penalty Shootout <span class="live-tag">1v1</span></h3><p>Shoot and save against your friend.</p>
@@ -358,6 +363,7 @@
     <button class="modal-close" id="inviteGameClose"><i class="fas fa-xmark"></i></button>
     <h3><i class="fas fa-gamepad"></i> Pick a game</h3>
     <div class="invite-game-list" id="inviteGameList">
+      <button data-type="race"><i class="fas fa-flag-checkered"></i> Turbo Race 3D</button>
       <button data-type="penalty"><i class="fas fa-futbol"></i> Penalty Shootout</button>
       <button data-type="boxing"><i class="fas fa-hand-fist"></i> Boxing Match</button>
       <button data-type="rps"><i class="fas fa-hand-scissors"></i> Rock Paper Scissors</button>
@@ -368,7 +374,13 @@
       <button data-type="bomb"><i class="fas fa-bomb"></i> Number Bomb</button>
       <button data-type="bomber"><i class="fas fa-burst"></i> Bomber Friends</button>
       <button data-type="puzzle"><i class="fas fa-puzzle-piece"></i> Puzzle Race</button>
-      <button data-type="couple"><i class="fas fa-heart"></i> Couple Match 💞</button>
+      <button data-type="couple"><i class="fas fa-heart"></i> Couple Match </button>
+          <button data-game="escape"><i class="fas fa-door-open"></i> Escape the Lab</button>
+      <button data-game="reaction"><i class="fas fa-bolt"></i> Reaction Test</button>
+      <button data-game="memory"><i class="fas fa-brain"></i> Memory Match</button>
+      <button data-game="guess"><i class="fas fa-hashtag"></i> Number Guess</button>
+      <button data-game="typing"><i class="fas fa-keyboard"></i> Typing Speed</button>
+      <button data-game="fun"><i class="fas fa-dice"></i> মজার খেলা</button>
     </div>
     <p class="hint" id="inviteGameHint"></p>
   </div>
@@ -513,6 +525,11 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js" defer></script>
 <script src="/bangla.js"></script>
 <script src="/arena.js"></script>
+<script src="/gameui.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+<script src="/race.js"></script>
+<script src="/g3.js" defer></script>
+<script src="/escape.js" defer></script>
 <script src="/app.js"></script>
 <script src="/pwa.js"></script>
 <script src="/social.js"></script>
