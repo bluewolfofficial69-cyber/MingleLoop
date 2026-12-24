@@ -291,15 +291,20 @@
     $('#randomWaiting').classList.toggle('hidden', state !== 'waiting');
     $('#randomChat').classList.toggle('hidden', state !== 'chat');
   }
+  let randomPrefs = { interests: '', gender: 'unspecified' };
   $('#startRandomBtn').onclick = () => {
-    socket.emit('random:start', {
-      interests: $('#prefInterests').value.trim(),
-      gender: $('#prefGender').value
-    });
+    randomPrefs = { interests: $('#prefInterests').value.trim(), gender: $('#prefGender').value };
+    socket.emit('random:start', randomPrefs);
   };
   $('#cancelRandomBtn').onclick = () => socket.emit('random:cancel');
   $('#leaveRandomBtn').onclick = () => {
     if (currentRandomRoom) socket.emit('random:leave', { roomId: currentRandomRoom });
+  };
+  $('#nextRandomBtn').onclick = () => {
+    socket.emit('random:next', { roomId: currentRandomRoom, ...randomPrefs });
+    currentRandomRoom = null;
+    showRandomState('waiting');
+    $('#waitingInfo').textContent = 'Finding the next stranger...';
   };
   $('#reportRandomBtn').onclick = () => {
     if (!currentRandomRoom) return;
@@ -471,6 +476,7 @@
     }
     $('#dmName').textContent = friend.displayName;
     $('#dmStatus').textContent = statusText(friend);
+    $('#dmIdentity').dataset.uid = friend.id;
     $('#dmMessages').innerHTML = '';
     socket.emit('dm:history', { withUserId: friend.id });
     $('.dm-pane').classList.add('mobile-active');
@@ -1369,8 +1375,20 @@
         </div>
         ${boardHTML}
         ${winnerText ? `<div class="game-score">${winnerText}</div>` : ''}
+        ${state.ended && (state.winner === myIdx || (state.type === 'couple' && state.meta.match >= Math.ceil(state.meta.q.length / 2))) ? '<div class="confetti"></div>' : ''}
       </div>
     `;
+    const confettiBox = c.querySelector('.confetti');
+    if (confettiBox) {
+      const colors = ['#6b8aff', '#ff6b9d', '#6bffb8', '#ffd77a', '#b86bff'];
+      for (let i = 0; i < 24; i++) {
+        const piece = document.createElement('i');
+        piece.style.left = Math.random() * 100 + '%';
+        piece.style.background = colors[i % colors.length];
+        piece.style.animationDelay = (Math.random() * 0.3) + 's';
+        confettiBox.appendChild(piece);
+      }
+    }
 
     const send = move => socket.emit('game:move', { roomId: currentGameRoomId, move });
     c.querySelectorAll('[data-d]').forEach(b => b.onpointerdown = () => send(b.dataset.d === 'drop' ? { drop: true } : { dir: b.dataset.d }));

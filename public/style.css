@@ -21,7 +21,7 @@
   --rose: #ff6b9d;
   --success: #5eff9e;
   --danger: #ff6b7d;
-  --serif: 'Instrument Serif', Georgia, serif;
+  --serif: 'Sora', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --bangla: 'Hind Siliguri', 'Sora', sans-serif;
 }
 
@@ -684,6 +684,19 @@ button { font-family: inherit; }
 }
 @keyframes slideUp { from { opacity: 0; transform: translate(-50%, 20px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
+/* ===== stranger matching: next + state transitions ===== */
+.next-stranger-btn{
+  margin:0 14px 10px;padding:12px;border:0;border-radius:14px;cursor:pointer;flex-shrink:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent-3));color:#fff;font-weight:700;font-size:14px;
+  display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 22px var(--accent-glow);
+  transition:transform .15s;
+}
+.next-stranger-btn:hover{transform:translateY(-1px)}
+.next-stranger-btn:active{transform:scale(.97)}
+.random-idle,.random-waiting,.random-chat:not(.hidden){animation:randomStateIn .32s ease}
+@keyframes randomStateIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.random-idle,.random-waiting,.random-chat:not(.hidden),.next-stranger-btn{animation:none!important}}
+
 /* GAME SPECIFIC */
 .game-wrap { text-align: center; padding: 6px; }
 .game-wrap h3 { margin-bottom: 12px; font-family: var(--serif); font-weight: 400; }
@@ -982,7 +995,29 @@ button:hover>i,button:active>i{transform:scale(1.2) rotate(-8deg)}
 .pad button{font-size:22px;border-radius:12px}
 .pad .up{grid-area:1/2}.pad .left{grid-area:2/1}.pad .drop{grid-area:2/2}.pad .right{grid-area:2/3}.pad .down{grid-area:3/2}
 .pz{display:grid;grid-template-columns:repeat(3,72px);gap:6px;justify-content:center}
-.pz button{height:72px;font-size:26px;border-radius:12px}.pz .gap{visibility:hidden}
+.pz button{height:72px;font-size:26px;border-radius:12px;animation:tilePop .22s ease}.pz .gap{visibility:hidden}
+
+/* ===== next-level game animation ===== */
+@keyframes cellPop{0%{transform:scale(0);opacity:0}60%{transform:scale(1.18)}100%{transform:scale(1);opacity:1}}
+@keyframes tilePop{0%{transform:scale(.85);opacity:.4}100%{transform:scale(1);opacity:1}}
+@keyframes dropIn{0%{transform:translateY(-220%) scale(.7);opacity:0}70%{transform:translateY(8%) scale(1.05)}100%{transform:translateY(0) scale(1);opacity:1}}
+@keyframes revealShake{0%,100%{transform:rotate(0)}20%{transform:rotate(-10deg)}40%{transform:rotate(10deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(6deg)}}
+@keyframes winnerGlow{from{box-shadow:0 0 0 rgba(107,255,184,.0)}to{box-shadow:0 0 22px 4px rgba(107,255,184,.55)}}
+@keyframes scoreIn{0%{transform:scale(.5) translateY(10px);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1) translateY(0);opacity:1}}
+@keyframes heartBurst{0%{transform:scale(.4);opacity:0}50%{transform:scale(1.35)}100%{transform:scale(1);opacity:1}}
+@keyframes confettiFall{0%{transform:translateY(-20px) rotate(0);opacity:1}100%{transform:translateY(160px) rotate(360deg);opacity:0}}
+@keyframes avatarPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+
+.ttt-cell.X,.ttt-cell.O{animation:cellPop .3s cubic-bezier(.34,1.56,.64,1)}
+.c4-cell.R,.c4-cell.Y{animation:dropIn .45s cubic-bezier(.34,1.3,.64,1)}
+.rps-choice.picked{animation:revealShake .4s ease}
+.live-game .player.active .avatar{animation:avatarPulse 1.2s ease-in-out infinite}
+.live-game .player.winner .avatar{animation:winnerGlow .8s ease-in-out infinite alternate;border-radius:50%}
+.game-score{animation:scoreIn .45s cubic-bezier(.34,1.56,.64,1)}
+.boom{animation:heartBurst .5s cubic-bezier(.34,1.56,.64,1)}
+.confetti{position:relative;height:0;overflow:visible}
+.confetti i{position:absolute;top:0;width:8px;height:8px;border-radius:2px;font-style:normal;animation:confettiFall 1.1s ease-in forwards}
+@media (prefers-reduced-motion:reduce){.ttt-cell.X,.ttt-cell.O,.c4-cell.R,.c4-cell.Y,.rps-choice.picked,.live-game .player.active .avatar,.live-game .player.winner .avatar,.game-score,.boom,.confetti i,.pz button{animation:none!important}}
 
 /* chat themes */
 #themeList{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
@@ -1024,7 +1059,21 @@ button:hover>i,button:active>i{transform:scale(1.2) rotate(-8deg)}
 .moment .avatar,.social-card .avatar{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex-shrink:0}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .social-card{display:flex;flex-direction:column;align-items:center;gap:8px;max-height:80vh;overflow-y:auto;text-align:center}
-.social-card>*{flex-shrink:0}.social-card input{width:100%}.social-card .post{width:100%}
+.social-card>*{flex-shrink:0}.social-card input{width:100%}.social-card .post{width:100%;text-align:left}
+
+.profile-card-header{position:relative;width:100%;display:flex;justify-content:center;margin-bottom:44px}
+.profile-cover{width:100%;height:92px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-3));flex-shrink:0}
+.profile-cover-avatar{position:absolute;bottom:-32px;width:84px;height:84px;font-size:30px;border:4px solid var(--card-solid);border-radius:50%}
+.profile-card-name h3{font-size:20px;margin-bottom:2px}
+.profile-card-handle{color:var(--text-dim);font-size:13px}
+.profile-stats{display:flex;gap:10px;width:100%;justify-content:center;padding:10px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.profile-stat{display:flex;flex-direction:column;align-items:center;flex:1;padding:4px 0}
+.profile-stat strong{font-size:16px;line-height:1.2}
+.profile-stat span{font-size:12px;color:var(--text-dim)}
+.profile-about{width:100%;text-align:left;background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.profile-about h4{font-size:13px;color:var(--text-dim);margin-bottom:6px;font-weight:600}
+.profile-about p{font-size:14px;margin-bottom:4px}
+.profile-posts-title{width:100%;text-align:left;font-size:14px;color:var(--text-dim);font-weight:600;margin-top:4px}
 .moment-img{max-width:100%;border-radius:12px}[data-uid]{cursor:pointer}
 
 .chat-photo{display:block;max-width:220px;max-height:280px;border-radius:12px}

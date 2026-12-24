@@ -10,7 +10,8 @@
   const picture = src => { const i = el('img', 'moment-img'); i.src = src; return i; };
 
   const tray = el('div', 'tray');
-  $('#view-status .status-scroll').prepend(tray);
+  const chatsHost = $('#view-friends');
+  chatsHost.insertBefore(tray, chatsHost.querySelector('.add-friend'));
   const modal = el('div', 'modal hidden'), card = el('div', 'modal-card small social-card');
   modal.append(card); document.body.append(modal);
   const open = (...nodes) => {
@@ -38,7 +39,7 @@
       } catch { msg.textContent = 'Could not share. Try again.'; }
       share.disabled = false;
     });
-    open(el('h3', '', kind === 'note' ? '📝 New note' : '📸 New story'), text, ...(kind === 'story' ? [file] : []), share, msg);
+    open(el('h3', '', kind === 'note' ? 'New note' : 'New story'), text, ...(kind === 'story' ? [file] : []), share, msg);
   }
 
   function view(m) {
@@ -50,7 +51,7 @@
       const list = el('p', '', '…');
       nodes.push(list);
       fetch(`/api/moments/${m.id}/viewers`).then(r => r.json()).then(({ viewers = [] }) => {
-        list.textContent = `👁 ${viewers.length} viewed${viewers.map(v => `\n${v.name} ${v.reaction}`).join('')}`;
+        list.textContent = `${viewers.length} viewed${viewers.map(v => `\n${v.name}${v.reaction ? ' - ' + v.reaction : ''}`).join('')}`;
         list.style.whiteSpace = 'pre-line';
       });
     } else {
@@ -75,7 +76,7 @@
   async function daily(friend) {
     const url = `/api/daily/${friend.id}`;
     const show = data => {
-      const nodes = [el('h3', '', `💞 ${friend.displayName}`), el('p', '', data.question)];
+      const nodes = [el('h3', '', friend.displayName), el('p', '', data.question)];
       if (data.mine) {
         nodes.push(el('p', '', `তুমি: ${data.mine}`), el('p', '', data.theirs ? `${friend.displayName}: ${data.theirs}` : 'সঙ্গীর উত্তরের অপেক্ষা…'));
       } else {
@@ -94,38 +95,79 @@
     const res = await fetch('/api/friends');
     if (!res.ok) return;
     const friends = (await res.json()).friends.filter(f => f.isFriend);
-    open(el('h3', '', '💞 আজকের প্রশ্ন'), ...(friends.length ? friends.map(f => button(f.displayName, () => daily(f))) : [el('p', '', 'Add a friend first.')]));
+    open(el('h3', '', 'আজকের প্রশ্ন'), ...(friends.length ? friends.map(f => button(f.displayName, () => daily(f))) : [el('p', '', 'Add a friend first.')]));
   }
 
   // push alerts: browsers only allow the permission prompt after a tap
+  const ua = navigator.userAgent || '';
+  const inAppBrowser = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok/i.test(ua);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
   async function enablePush() {
-    const note = text => open(el('h3', '', '🔔 Notifications'), el('p', '', text));
+    const note = text => open(el('h3', '', 'Notifications'), el('p', '', text));
+    if (inAppBrowser) {
+      return note('This chat is open inside an app browser (Facebook, Instagram, etc.), which blocks notifications for every website, not just this one. Tap the menu in the corner and choose "Open in Chrome" or "Open in Safari", then try again.');
+    }
+    if (!('Notification' in window)) return note('This browser does not support notifications.');
+    if (Notification.permission === 'denied') {
+      return note('Notifications were blocked for this site earlier. Open your browser settings for this site and allow notifications, then try again.');
+    }
     try {
-      if (await Notification.requestPermission() !== 'granted') return note('Notifications are blocked in your browser settings.');
+      if (await Notification.requestPermission() !== 'granted') return note('Notifications were not allowed, so they are off for now. You can try again any time.');
       const { key } = await (await fetch('/api/push/key')).json();
-      if (!key) return note('Push is not set up on the server.');
+      if (!key) return note('Push is not set up on the server yet.');
       const reg = await navigator.serviceWorker.ready;
       const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
       const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
       const res = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) });
-      note(res.ok ? 'Notifications are on.' : 'Could not turn on notifications.');
-    } catch { note('This browser cannot receive push here. On iPhone, add the app to your Home Screen first.'); }
+      note(res.ok ? 'Notifications are on.' : 'Could not turn on notifications. Try again in a moment.');
+    } catch {
+      note(standalone ? 'This device cannot receive push notifications right now.' : 'Add this app to your Home Screen first, then turn on notifications from there.');
+    }
   }
-  $('#view-profile .profile-view').append(button('🔔 Turn on notifications', enablePush));
+  $('#view-profile .profile-view').append(button('Turn on notifications', enablePush));
 
   async function profile(id) {
     const res = await fetch(`/api/profile/${id}`);
     if (!res.ok) return;
     const { user: u, friend, friends, views, posts } = await res.json();
-    const nodes = [avatar(u), el('h3', '', u.display_name), el('p', '', `@${u.username} · ${friends} friends${views === null ? '' : ` · 👁 ${views} profile viewers`}`),
-      el('p', '', u.bio), el('p', '', u.interests)];
-    if (!friend) nodes.push(el('p', 'empty', 'Add as a friend to see their posts.'));
-    posts.forEach(p => {
-      const post = el('article', 'post');
-      post.append(el('small', '', new Date(p.created_at * 1000).toLocaleString()), el('p', '', p.text));
-      if (p.image_url) post.append(picture(p.image_url));
-      nodes.push(post);
-    });
+
+    const cover = el('div', 'profile-cover');
+    const av = avatar(u); av.classList.add('profile-cover-avatar');
+    const header = el('div', 'profile-card-header');
+    header.append(cover, av);
+
+    const name = el('div', 'profile-card-name');
+    name.append(el('h3', '', u.display_name), el('p', 'profile-card-handle', `@${u.username}`));
+
+    const stats = el('div', 'profile-stats');
+    const stat = (n, label) => { const s = el('div', 'profile-stat'); s.append(el('strong', '', String(n)), el('span', '', label)); return s; };
+    stats.append(stat(friends, 'Friends'), stat(posts.length, 'Posts'));
+    if (views !== null) stats.append(stat(views, 'Profile views'));
+
+    const nodes = [header, name, stats];
+
+    if (u.bio || u.interests) {
+      const about = el('div', 'profile-about');
+      about.append(el('h4', '', 'About'));
+      if (u.bio) about.append(el('p', '', u.bio));
+      if (u.interests) about.append(el('p', 'profile-card-handle', u.interests));
+      nodes.push(about);
+    }
+
+    if (!friend) {
+      nodes.push(el('p', 'empty', 'Add as a friend to see their posts.'));
+    } else if (posts.length) {
+      nodes.push(el('h4', 'profile-posts-title', 'Posts'));
+      posts.forEach(p => {
+        const post = el('article', 'post');
+        post.append(el('small', '', new Date(p.created_at * 1000).toLocaleString()), el('p', 'post-text', p.text));
+        if (p.image_url) post.append(picture(p.image_url));
+        nodes.push(post);
+      });
+    } else {
+      nodes.push(el('p', 'empty', 'No posts yet.'));
+    }
     open(...nodes);
   }
 
@@ -134,7 +176,7 @@
     if (!res?.ok) return;
     const { items } = await res.json();
     const add = (label, kind) => { const b = el('button', 'moment add', label); b.onclick = () => compose(kind); return b; };
-    tray.replaceChildren(add('➕ Story', 'story'), add('📝 Note', 'note'), Object.assign(el('button', 'moment add', '💞 Daily'), { onclick: pickFriend }), ...items.reverse().map(m => {
+    tray.replaceChildren(add('Add story', 'story'), add('Note', 'note'), Object.assign(el('button', 'moment add', 'Daily'), { onclick: pickFriend }), ...items.reverse().map(m => {
       const b = el('button', `moment ${m.kind}`);
       if (m.kind === 'note') b.append(el('span', 'bubble-note', m.text));
       b.append(avatar(m.author), el('small', '', m.mine ? 'You' : m.author.display_name));
@@ -147,7 +189,7 @@
     const head = e.target.closest('[data-uid]');
     if (head) profile(head.dataset.uid);
   });
-  document.querySelectorAll('[data-view="status"]').forEach(b => b.addEventListener('click', load));
+  document.querySelectorAll('[data-view="friends"]').forEach(b => b.addEventListener('click', load));
   const mine = button('👁 My profile page', async () => {
     const res = await fetch('/api/moments/me');
     if (res.ok) profile((await res.json()).id);
