@@ -62,7 +62,7 @@ module.exports = function extras({ app, db, io, requireAuth, isBlocked, UPLOAD_D
     if (s.user_id === me) return true;
     if (isBlocked(me, s.user_id)) return false;
     if (!db.prepare('SELECT 1 FROM users WHERE id=? AND banned=0').get(s.user_id)) return false;
-    return s.audience === 'public' || isFriend(me, s.user_id);
+    return isFriend(me, s.user_id); // feed is friends only
   };
   const visible = req => {
     const s = db.prepare('SELECT * FROM statuses WHERE id=?').get(+req.params.id);
@@ -99,7 +99,7 @@ module.exports = function extras({ app, db, io, requireAuth, isBlocked, UPLOAD_D
       }
       if (!text && !image) return res.status(400).json({ error: 'Write something or add a photo' });
       db.prepare('INSERT INTO statuses (user_id, text, image_url, audience) VALUES (?,?,?,?)')
-        .run(req.user.id, text, image, req.body.audience === 'friends' ? 'friends' : 'public');
+        .run(req.user.id, text, image, 'friends');
       changed();
       res.json({ ok: true });
     }));

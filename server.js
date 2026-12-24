@@ -396,7 +396,8 @@ io.on('connection', (socket) => {
   // one theme per chat, shared by both people
   socket.on('theme:set', ({ withUserId, theme } = {}) => {
     withUserId = +withUserId;
-    if (!withUserId || !canDm(withUserId) || !['', 'love', 'ocean', 'sunset', 'forest', 'galaxy', 'candy', 'boishakh', 'night'].includes(theme)) return;
+    if (!withUserId || !canDm(withUserId) || typeof theme !== 'string' || theme.length > 700000 ||
+        !/^(|love|ocean|sunset|forest|galaxy|candy|boishakh|night|data:image\/jpeg;base64,[A-Za-z0-9+\/=]+)$/.test(theme)) return;
     db.prepare('INSERT OR REPLACE INTO chat_themes (room, theme) VALUES (?, ?)').run(dmRoomName(userId, withUserId), theme);
     toUser(userId, 'theme', { withUserId, theme });
     toUser(withUserId, 'theme', { withUserId: userId, theme });
