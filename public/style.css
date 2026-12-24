@@ -1330,7 +1330,7 @@ canvas.g3{display:block;margin:8px auto;max-width:100%;border-radius:18px;backgr
 /* login title in the same purple-to-pink as the buttons */
 :root { color-scheme: dark; }
 .auth-card .brand h1 {
-  font-family: 'Sora', sans-serif; font-weight: 800;
-  background: linear-gradient(135deg, #b978ff, #e879f9, #ff6fb5);
+  font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-weight: 900; line-height: 1.25; padding: 0 6px;
+  background: linear-gradient(135deg, #8b3dff, #b521d6, #e0267f);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }

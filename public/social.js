@@ -203,6 +203,13 @@
     myExtra.replaceChildren(postTabs(posts));
     myLinks.replaceChildren(details(u));
     window.Premium.decorate(page, $('#profDisplayName'), perks, page.querySelector('#profAvatar'));
+    page.querySelector('.p-editbtn')?.remove();
+    if (perks?.premium) {
+      const edit = withIcon(el('button', 'p-editbtn'), 'fa-pen', 'Edit Profile');
+      edit.type = 'button';
+      edit.onclick = () => $('#editProfileBtn').click();
+      myExtra.before(edit);
+    }
   }
   coverInput.onchange = async () => {
     const file = coverInput.files[0];
