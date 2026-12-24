@@ -1,8 +1,7 @@
 // Founder perks. The first account is the owner; the first PREMIUM_SEATS accounts get a premium profile.
 const PREMIUM_SEATS = 3; // owner + the next two
-const FRAMES = ['none', 'blade', 'neon', 'sakura'];
+const FRAMES = ['none', 'white'];
 const FONTS = ['default', 'script', 'gothic', 'mono'];
-const OWNER_BADGES = ['verified', 'crown', 'flame', 'star', 'heart'];
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -22,8 +21,8 @@ module.exports = (db) => {
     const u = db.prepare('SELECT theme1, theme2, frame, name_font, status_text, owner_badge FROM users WHERE id=?').get(id);
     if (!u) return { premium: false, owner: false };
     return { premium: true, owner: n === 1, theme1: u.theme1 || '#6b8aff', theme2: u.theme2 || '#0c1220',
-      frame: u.frame || 'blade', font: u.name_font || 'default', status: u.status_text || '',
-      badge: n !== 1 ? '' : OWNER_BADGES.includes(u.owner_badge) || imported(u.owner_badge) ? u.owner_badge : 'verified' };
+      frame: u.frame === 'none' ? 'none' : 'white', font: u.name_font || 'default', status: u.status_text || '',
+      badge: n !== 1 ? '' : imported(u.owner_badge) ? u.owner_badge : '' };
   };
   const ownerOnly = (req, res, next) => perks(req.user.id).owner ? next() : res.status(403).json({ error: 'Owner only' });
   const list = () => db.prepare('SELECT url, pack, emoji FROM owner_badges').all();
@@ -78,7 +77,7 @@ module.exports = (db) => {
     db.prepare('UPDATE users SET theme1=?, theme2=?, frame=?, name_font=?, status_text=?, owner_badge=? WHERE id=?').run(
       color(b.theme1, p.theme1), color(b.theme2, p.theme2), pick(b.frame, FRAMES, p.frame), pick(b.font, FONTS, p.font),
       typeof b.status === 'string' ? b.status.trim().slice(0, 40) : p.status,
-      p.owner ? (OWNER_BADGES.includes(b.badge) || imported(b.badge) ? b.badge : p.badge) : '', me);
+      p.owner ? (imported(b.badge) ? b.badge : p.badge) : '', me);
     res.json({ perks: perks(me) });
     });
   };
