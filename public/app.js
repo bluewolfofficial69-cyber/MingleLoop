@@ -958,9 +958,6 @@
       socket.emit('dm:send', { toUserId: friend.id, content: `::photo::${data.url}` });
     } catch { toast('Photo failed'); }
   };
-  $('#dmInput').addEventListener('focus', () => {
-    if (window.Notification?.permission === 'default') Notification.requestPermission();
-  });
   $('#dmInput').addEventListener('keydown', e => { if (e.key === 'Escape') setReply(''); });
   $('#dmThemeBtn').onclick = () => currentDmFriend && $('#themeModal').classList.remove('hidden');
   $('#themeClose').onclick = () => $('#themeModal').classList.add('hidden');
@@ -1041,6 +1038,8 @@
     $('#editBio').value = me.bio;
     $('#editInterests').value = me.interests;
     $('#editGender').value = me.gender;
+    $('#editLocation').value = me.location || '';
+    $('#editWebsite').value = me.website || '';
     $$('#colorPicker span').forEach(s => s.classList.toggle('selected', s.dataset.color === me.avatarColor));
     const preview = $('#editAvatarPreview');
     if (me.avatarUrl) preview.innerHTML = `<img src="${me.avatarUrl}"/>`;
@@ -1071,6 +1070,8 @@
         bio: $('#editBio').value.trim(),
         interests: $('#editInterests').value.trim(),
         gender: $('#editGender').value,
+        location: $('#editLocation').value,
+        website: $('#editWebsite').value,
         avatarColor: $('#colorPicker .selected')?.dataset.color || me.avatarColor
       })
     });
@@ -1088,6 +1089,7 @@
     updateProfileUI();
     $('#editModal').classList.add('hidden');
     toast('Profile updated!');
+    document.dispatchEvent(new Event('profile:saved'));
   };
 
   // ========== SOLO GAMES ==========
@@ -1102,7 +1104,7 @@
       $('#dmPlayfulBtn').click();
       return;
     }
-    if (['rps', 'tictactoe', 'connect4', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple'].includes(name)) {
+    if (['rps', 'tictactoe', 'connect4', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing'].includes(name)) {
       if (!currentDmFriend) {
         showPane('chats'); toast('Pick a chat, then tap the 🎮 button');
         return;
@@ -1270,7 +1272,8 @@
     rps: ['Rock Paper Scissors', 'hand-scissors'], tictactoe: ['Tic-Tac-Toe', 'hashtag'],
     connect4: ['Connect Four', 'circle-dot'], ludo: ['Ludo Race', 'dice-d20'],
     tap: ['Tug of War', 'hand-pointer'], bomber: ['Bomber Friends', 'burst'],
-    puzzle: ['Puzzle Race', 'puzzle-piece'], couple: ['Couple Match', 'heart'], bomb: ['Number Bomb', 'bomb']
+    puzzle: ['Puzzle Race', 'puzzle-piece'], couple: ['Couple Match', 'heart'], bomb: ['Number Bomb', 'bomb'],
+    penalty: ['Penalty Shootout', 'futbol'], boxing: ['Boxing Match', 'hand-fist']
   };
   function renderLiveGame(state, myIdx) {
     const c = $('#liveGameContainer');
@@ -1359,6 +1362,8 @@
          state.winner === myIdx ? '🎉 You win!' : `😔 ${escapeHtml(oppP.displayName)} wins`)
       : '';
 
+    if (window.Arena[state.type]) boardHTML = window.Arena[state.type](state, myIdx);
+
     c.innerHTML = `
       <div class="live-game">
         <h3><i class="fas fa-${GAMES[state.type][1]}"></i> ${GAMES[state.type][0]}</h3>
@@ -1391,6 +1396,7 @@
     }
 
     const send = move => socket.emit('game:move', { roomId: currentGameRoomId, move });
+    c.querySelectorAll('[data-mv]').forEach(b => b.onpointerdown = () => send(JSON.parse(b.dataset.mv)));
     c.querySelectorAll('[data-d]').forEach(b => b.onpointerdown = () => send(b.dataset.d === 'drop' ? { drop: true } : { dir: b.dataset.d }));
     c.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ tile: +b.dataset.t }));
     c.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send({ pick: +b.dataset.c, q: state.meta.i }));

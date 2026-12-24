@@ -171,6 +171,16 @@
       <div class="seg"><button class="seg-btn active" data-pane="chats"><i class="fas fa-comment-dots"></i> Messages</button><button class="seg-btn" data-pane="games"><i class="fas fa-gamepad"></i> Games</button></div>
 <div class="games-pane hidden" id="gamesPane"><div class="games-grid">
         <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6b8aff,#ff6b9d)"><i class="fas fa-futbol"></i></div>
+          <h3>Penalty Shootout <span class="live-tag">1v1</span></h3><p>Shoot and save against your friend.</p>
+          <button class="btn-primary play-btn" data-game="penalty"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6b8aff,#ff6b9d)"><i class="fas fa-hand-fist"></i></div>
+          <h3>Boxing Match <span class="live-tag">1v1</span></h3><p>Punch and block in real time.</p>
+          <button class="btn-primary play-btn" data-game="boxing"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
           <div class="game-icon" style="background:linear-gradient(135deg,#ff6b6b,#ffb86b)"><i class="fas fa-burst"></i></div>
           <h3>Bomber Friends <span class="live-tag">NEW</span></h3><p>Drop bombs and catch your friend.</p>
           <button class="btn-primary play-btn" data-game="bomber"><i class="fas fa-play"></i> Play</button>
@@ -348,6 +358,8 @@
     <button class="modal-close" id="inviteGameClose"><i class="fas fa-xmark"></i></button>
     <h3><i class="fas fa-gamepad"></i> Pick a game</h3>
     <div class="invite-game-list" id="inviteGameList">
+      <button data-type="penalty"><i class="fas fa-futbol"></i> Penalty Shootout</button>
+      <button data-type="boxing"><i class="fas fa-hand-fist"></i> Boxing Match</button>
       <button data-type="rps"><i class="fas fa-hand-scissors"></i> Rock Paper Scissors</button>
       <button data-type="tictactoe"><i class="fas fa-hashtag"></i> Tic-Tac-Toe</button>
       <button data-type="connect4"><i class="fas fa-circle-dot"></i> Connect Four</button>
@@ -451,6 +463,8 @@
       <input type="text" id="editDisplayName" placeholder="Display name" />
       <textarea id="editBio" placeholder="Bio" rows="3"></textarea>
       <input type="text" id="editInterests" placeholder="Interests (comma-separated)" />
+      <input type="text" id="editLocation" maxlength="60" placeholder="Location" />
+      <input type="text" id="editWebsite" maxlength="120" placeholder="Website or social link" />
       <select id="editGender">
         <option value="unspecified">Gender: prefer not to say</option>
         <option value="male">Male</option>
@@ -498,6 +512,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js" defer></script>
 <script src="/bangla.js"></script>
+<script src="/arena.js"></script>
 <script src="/app.js"></script>
 <script src="/pwa.js"></script>
 <script src="/social.js"></script>

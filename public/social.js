@@ -98,41 +98,96 @@
     open(el('h3', '', 'আজকের প্রশ্ন'), ...(friends.length ? friends.map(f => button(f.displayName, () => daily(f))) : [el('p', '', 'Add a friend first.')]));
   }
 
-  // push alerts: browsers only allow the permission prompt after a tap
-  const ua = navigator.userAgent || '';
-  const inAppBrowser = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok/i.test(ua);
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-
-  async function enablePush() {
-    const note = text => open(el('h3', '', 'Notifications'), el('p', '', text));
-    if (inAppBrowser) {
-      return note('This chat is open inside an app browser (Facebook, Instagram, etc.), which blocks notifications for every website, not just this one. Tap the menu in the corner and choose "Open in Chrome" or "Open in Safari", then try again.');
-    }
-    if (!('Notification' in window)) return note('This browser does not support notifications.');
-    if (Notification.permission === 'denied') {
-      return note('Notifications were blocked for this site earlier. Open your browser settings for this site and allow notifications, then try again.');
-    }
+  // push alerts turn on by themselves; browsers only allow the permission prompt after a tap
+  let pushKey = null, subscribed = false, busy = false;
+  async function subscribe(ask) {
+    if (subscribed || busy || !('Notification' in window) || !('serviceWorker' in navigator)) return;
+    if (Notification.permission === 'denied' || (!ask && Notification.permission !== 'granted')) return;
+    busy = true;
     try {
-      if (await Notification.requestPermission() !== 'granted') return note('Notifications were not allowed, so they are off for now. You can try again any time.');
-      const { key } = await (await fetch('/api/push/key')).json();
-      if (!key) return note('Push is not set up on the server yet.');
+      // ask first, while the browser still counts this as the user's tap
+      if (Notification.permission === 'default' && await Notification.requestPermission() !== 'granted') return;
+      pushKey = pushKey || (await (await fetch('/api/push/key')).json()).key;
+      if (!pushKey) return;
       const reg = await navigator.serviceWorker.ready;
-      const bytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const bytes = Uint8Array.from(atob(pushKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
       const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
       const res = await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) });
-      note(res.ok ? 'Notifications are on.' : 'Could not turn on notifications. Try again in a moment.');
-    } catch {
-      note(standalone ? 'This device cannot receive push notifications right now.' : 'Add this app to your Home Screen first, then turn on notifications from there.');
-    }
+      subscribed = res.ok;
+    } catch { /* not supported here; try again on a later tap */ }
+    finally { busy = false; }
   }
-  $('#view-profile .profile-view').append(button('Turn on notifications', enablePush));
+  document.addEventListener('click', () => {
+    if (!$('#app').classList.contains('hidden')) subscribe(true);
+  }, true);
+  subscribe(false);
+
+  const details = u => {
+    const box = el('div', 'profile-details');
+    if (u.location) box.append(el('p', '', `📍 ${u.location}`));
+    if (/^https?:\/\//i.test(u.website || '')) {
+      const a = el('a', '', `🔗 ${u.website.replace(/^https?:\/\//i, '')}`);
+      a.href = u.website; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      box.append(a);
+    }
+    return box;
+  };
+  const coverBox = u => {
+    const c = el('div', 'profile-cover');
+    if (u.cover_url) c.style.backgroundImage = `url("${u.cover_url}")`;
+    return c;
+  };
+  const photoGrid = posts => {
+    const grid = el('div', 'photo-grid');
+    posts.filter(p => p.image_url).slice(0, 9).forEach(p => grid.append(picture(p.image_url)));
+    return grid;
+  };
+
+  // own profile tab: cover, location, link and photos
+  const page = $('#view-profile .profile-view');
+  const myCover = el('div', 'my-cover'), myExtra = el('div', 'my-extra');
+  const coverInput = el('input'); coverInput.type = 'file'; coverInput.accept = 'image/*'; coverInput.hidden = true;
+  const coverBtn = el('button', 'cover-btn', '📷 Change cover'); coverBtn.type = 'button';
+  coverBtn.onclick = () => coverInput.click();
+  page.prepend(myCover); page.append(myExtra);
+  async function loadMine() {
+    const me = await fetch('/api/moments/me');
+    if (!me.ok) return;
+    const res = await fetch(`/api/profile/${(await me.json()).id}`);
+    if (!res.ok) return;
+    const { user: u, posts } = await res.json();
+    myCover.replaceChildren(coverBox(u), coverBtn, coverInput);
+    myExtra.replaceChildren(details(u), photoGrid(posts));
+  }
+  coverInput.onchange = async () => {
+    const file = coverInput.files[0];
+    coverInput.value = '';
+    if (!file) return;
+    coverBtn.disabled = true; coverBtn.textContent = 'Uploading…';
+    try {
+      // shrink large phone photos before sending
+      const img = await createImageBitmap(file), k = Math.min(1, 1280 / img.width);
+      const cv = el('canvas'); cv.width = img.width * k; cv.height = img.height * k;
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const fd = new FormData();
+      fd.append('image', await new Promise(done => cv.toBlob(done, 'image/jpeg', 0.85)), 'cover.jpg');
+      const res = await fetch('/api/me/cover', { method: 'POST', body: fd });
+      if (!res.ok) throw new Error();
+      await loadMine();
+      coverBtn.textContent = '📷 Change cover';
+    } catch { coverBtn.textContent = 'Upload failed. Tap to retry'; }
+    coverBtn.disabled = false;
+  };
+  document.querySelectorAll('[data-view="profile"]').forEach(b => b.addEventListener('click', loadMine));
+  document.addEventListener('profile:saved', loadMine);
+  loadMine();
 
   async function profile(id) {
     const res = await fetch(`/api/profile/${id}`);
     if (!res.ok) return;
     const { user: u, friend, friends, views, posts } = await res.json();
 
-    const cover = el('div', 'profile-cover');
+    const cover = coverBox(u);
     const av = avatar(u); av.classList.add('profile-cover-avatar');
     const header = el('div', 'profile-card-header');
     header.append(cover, av);
@@ -145,7 +200,8 @@
     stats.append(stat(friends, 'Friends'), stat(posts.length, 'Posts'));
     if (views !== null) stats.append(stat(views, 'Profile views'));
 
-    const nodes = [header, name, stats];
+    const nodes = [header, name, details(u), stats];
+    if (posts.some(p => p.image_url)) nodes.push(photoGrid(posts));
 
     if (u.bio || u.interests) {
       const about = el('div', 'profile-about');
