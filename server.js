@@ -26,6 +26,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
+if (process.env.TRUST_PROXY === '1' || process.env.K_SERVICE) app.set('trust proxy', 1);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(UPLOAD_DIR));
@@ -50,13 +51,14 @@ const sessionMiddleware = session({
   saveUninitialized: false,
   cookie: {
     maxAge: 1000 * 60 * 60 * 24 * 30,
-    secure: process.env.NODE_ENV === 'production' && process.env.TRUST_PROXY === '1'
+    // Cloud Run (AI Studio) is HTTPS and previews the app inside an iframe
+    secure: !!process.env.K_SERVICE || (process.env.NODE_ENV === 'production' && process.env.TRUST_PROXY === '1'),
+    sameSite: process.env.K_SERVICE ? 'none' : 'lax'
   }
 });
 app.use(sessionMiddleware);
 io.engine.use(sessionMiddleware);
 
-if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -354,6 +356,8 @@ app.post('/api/game/played', requireAuth, (req, res) => {
   broadcastStats();
   res.json({ ok: true });
 });
+
+require('./extras')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
 
 // catch-all -> SPA shell
 app.get('*', (req, res, next) => {
