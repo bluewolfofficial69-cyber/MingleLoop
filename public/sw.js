@@ -1,6 +1,6 @@
 // Network first, so a new deploy shows up at once; cache is only the offline fallback.
-const CACHE = 'mingleloop-v12';
-const SHELL = ['/', '/app.js', '/bangla.js', '/pwa.js', '/style.css', '/logo.png', '/icon-192.png', '/manifest.json', '/offline.html'];
+const CACHE = 'mingleloop-v19';
+const SHELL = ['/', '/app.js', '/social.js', '/bangla.js', '/pwa.js', '/style.css', '/logo.png', '/icon-192.png', '/manifest.json', '/offline.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -25,4 +25,13 @@ self.addEventListener('fetch', e => {
   }).catch(async () => (request.mode === 'navigate'
     ? await caches.match('/offline.html')
     : await caches.match(request)) || Response.error()));
+});
+
+self.addEventListener('push', e => {
+  const { title, body } = e.data?.json() || {};
+  e.waitUntil(self.registration.showNotification(title || 'MingleLoop', { body, icon: '/icon-192.png', tag: title }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window' }).then(w => (w[0] ? w[0].focus() : clients.openWindow('/'))));
 });

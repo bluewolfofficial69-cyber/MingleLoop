@@ -52,6 +52,13 @@
       <button type="submit" class="btn-primary">Create account <i class="fas fa-user-plus"></i></button>
       <p class="auth-err" id="regErr"></p>
     </form>
+<div class="dev-card">
+  <span class="dev-gem"><i class="fas fa-gem"></i></span>
+  <div><small><i class="fas fa-crown"></i> Developed by</small><b>SAKIN</b></div>
+  <a href="https://t.me/Sakin6ix9ine" target="_blank" rel="noopener" aria-label="Developer on Telegram"><i class="fab fa-telegram"></i></a>
+  <a href="https://www.facebook.com/SAKIN.SIXNINE" target="_blank" rel="noopener" aria-label="Developer on Facebook"><i class="fab fa-facebook"></i></a>
+</div>
+
     <p class="auth-footer">18+ · Anonymous · Free</p>
   </div>
 </div>
@@ -260,7 +267,7 @@
             <div class="messages" id="dmMessages"></div>
             <form class="composer" id="dmForm">
               <button type="button" class="sticker-btn" id="dmStickerBtn" title="Stickers"><i class="fas fa-face-smile"></i></button><button type="button" class="sticker-btn" id="dmVoiceBtn" title="Voice message"><i class="fas fa-microphone"></i></button>
-              <input type="text" id="dmInput" placeholder="Type a message..." autocomplete="off" />
+              <label class="sticker-btn" title="Photo"><i class="fas fa-image"></i><input type="file" id="chatPhoto" accept="image/png,image/jpeg,image/gif,image/webp" hidden /></label><input type="text" id="dmInput" placeholder="Message" autocomplete="off" />
               <button type="submit"><i class="fas fa-paper-plane"></i></button>
             </form>
           </div>
@@ -298,7 +305,13 @@
           <p class="joined" id="profInterests"></p>
         </div>
       </div>
-    </section>
+    <div class="dev-card">
+  <span class="dev-gem"><i class="fas fa-gem"></i></span>
+  <div><small><i class="fas fa-crown"></i> Developed by</small><b>SAKIN</b></div>
+  <a href="https://t.me/Sakin6ix9ine" target="_blank" rel="noopener" aria-label="Developer on Telegram"><i class="fab fa-telegram"></i></a>
+  <a href="https://www.facebook.com/SAKIN.SIXNINE" target="_blank" rel="noopener" aria-label="Developer on Facebook"><i class="fab fa-facebook"></i></a>
+</div>
+</section>
   </main>
 <nav class="tabbar" id="tabbar">
   <button data-view="random" class="active"><i class="fas fa-compass"></i>Discover</button>
@@ -474,5 +487,6 @@
 <script src="/bangla.js"></script>
 <script src="/app.js"></script>
 <script src="/pwa.js"></script>
+<script src="/social.js"></script>
 </body>
 </html>

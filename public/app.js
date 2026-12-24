@@ -52,6 +52,8 @@
   };
 
   $('#logoutBtn').onclick = async () => {
+    // stop this device getting the old account's alerts
+    try { await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe(); } catch {}
     await fetch('/api/logout', { method: 'POST' });
     location.reload();
   };
@@ -154,19 +156,22 @@
       $$(`.msg-reactions[data-msg-id="${msgId}"]`).forEach(box => paintReactions(box, reactions));
     });
     socket.on('dm:error', ({ message }) => toast(message));
-    socket.on('presence:update', ({ userId, online }) => {
+    socket.on('presence:update', ({ userId, online, lastSeen }) => {
+      for (const f of [...contacts.filter(c => c.id === userId), currentDmFriend?.id === userId ? currentDmFriend : null]) {
+        if (f) Object.assign(f, { online }, lastSeen ? { lastSeen } : {});
+      }
       const c = contacts.find(x => x.id === userId);
       if (c) c.online = online;
       if (currentDmFriend && currentDmFriend.id === userId) {
         currentDmFriend.online = online;
-        $('#dmStatus').textContent = online ? 'Online' : 'Offline';
+        $('#dmStatus').textContent = statusText(currentDmFriend);
       }
       const friendItem = $(`.friend-item[data-user-id="${userId}"]`);
       if (friendItem) {
         const dot = friendItem.querySelector('.online-dot');
         if (dot) dot.classList.toggle('online', online);
         const statusEl = friendItem.querySelector('.friend-status');
-        if (statusEl) statusEl.textContent = online ? 'Online' : 'Offline';
+        if (statusEl) statusEl.textContent = statusText({ online, lastSeen });
       }
     });
 
@@ -177,6 +182,7 @@
       if (msg.user_id !== me.id) {
         if (visible) socket.emit('dm:read', { withUserId: msg.user_id });
         else toast(`New message from @${msg.username}`);
+
       }
       if (!contacts.some(c => msg.room.split('-').includes(String(c.id))) || !visible) loadFriends();
     });
@@ -188,12 +194,19 @@
         loadFriends();
       }
     });
+    socket.on('dm:refresh', () => {
+      if (currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
+      loadFriends();
+    });
+    socket.on('dm:seen', ({ by }) => {
+      if (currentDmFriend?.id === by) $$('#dmMessages .msg.own').forEach(m => m.dataset.read = '1');
+    });
     socket.on('dm:typing', ({ fromUserId }) => {
       if (currentDmFriend && currentDmFriend.id === fromUserId) {
         $('#dmStatus').textContent = 'typing...';
         clearTimeout(window.__dmTyping);
         window.__dmTyping = setTimeout(() => {
-          $('#dmStatus').textContent = currentDmFriend.online ? 'Online' : 'Offline';
+          $('#dmStatus').textContent = statusText(currentDmFriend);
         }, 1500);
       }
     });
@@ -398,7 +411,8 @@
       el.dataset.userId = f.id;
       el.innerHTML = `${avatarHtml(f).replace(/<\/div>$/, `<span class="online-dot ${f.online ? 'online' : ''}"></span></div>`)}
         <div><div class="friend-name">${escapeHtml(f.displayName)}</div>
-        <div class="friend-status">${f.online ? 'Online' : 'Offline'}</div></div>
+        <div class="friend-preview">${f.lastMessage ? escapeHtml((f.lastMine ? 'You: ' : '') + preview(f.lastMessage)) + ' · ' + formatTime(f.lastAt) : 'Say hi 👋'}</div>
+        <div class="friend-status">${statusText(f)}</div></div>
         ${f.unread ? `<span class="unread">${f.unread}</span>` : ''}`;
       el.onclick = () => openDm(f);
       list.appendChild(el);
@@ -443,6 +457,7 @@
   }
   function openDm(friend) {
     currentDmFriend = friend;
+    setReply(''); // a quote never follows you into another chat
     $$('.friend-item').forEach(el => el.classList.toggle('active', +el.dataset.userId === friend.id));
     $('#dmEmpty').classList.add('hidden');
     $('#dmChat').classList.remove('hidden');
@@ -455,7 +470,7 @@
       av.style.background = friend.avatarColor;
     }
     $('#dmName').textContent = friend.displayName;
-    $('#dmStatus').textContent = friend.online ? 'Online' : 'Offline';
+    $('#dmStatus').textContent = statusText(friend);
     $('#dmMessages').innerHTML = '';
     socket.emit('dm:history', { withUserId: friend.id });
     $('.dm-pane').classList.add('mobile-active');
@@ -471,12 +486,39 @@
     if (!currentDmFriend) return;
     const content = $('#dmInput').value.trim();
     if (!content) return;
-    socket.emit('dm:send', { toUserId: currentDmFriend.id, content });
+    socket.emit('dm:send', { toUserId: currentDmFriend.id, content: replyTo ? `↩️ ${replyTo}\n${content}` : content });
     $('#dmInput').value = '';
+    setReply('');
   };
   $('#dmInput').addEventListener('input', () => {
     if (currentDmFriend) socket.emit('dm:typing', { toUserId: currentDmFriend.id });
   });
+  const preview = c => c.startsWith('::sticker::') ? 'Sticker' : c.startsWith('::voice::') ? '🎤 Voice message'
+    : c.startsWith('::photo::') ? '📷 Photo' : c === '::unsent::' ? 'Message removed' : c;
+  let replyTo = '';
+  function setReply(text) {
+    replyTo = text.replace(/^↩️ .*\n/, '').slice(0, 60);
+    $('#dmInput').placeholder = replyTo ? `Replying to: ${replyTo}` : 'Message';
+    if (replyTo) $('#dmInput').focus();
+  }
+  function statusText(f) {
+    if (f.online) return 'Online';
+    if (!f.lastSeen) return 'Offline';
+    const s = Math.max(0, Date.now() / 1000 - f.lastSeen);
+    const d = new Date(f.lastSeen * 1000), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (s < 60) return 'Last seen just now';
+    if (s < 3600) return `Last seen ${Math.floor(s / 60)}m ago`;
+    if (d.toDateString() === new Date().toDateString()) return `Last seen today, ${time}`;
+    return `Last seen ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
+  }
+  // keep the "ago" times moving
+  setInterval(() => {
+    contacts.forEach(f => {
+      const el = $(`.friend-item[data-user-id="${f.id}"] .friend-status`);
+      if (el) el.textContent = statusText(f);
+    });
+    if (currentDmFriend) $('#dmStatus').textContent = statusText(currentDmFriend);
+  }, 60000);
   function renderDmMessage(msg) {
     const box = $('#dmMessages');
     const own = msg.user_id === me.id;
@@ -487,7 +529,10 @@
       : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const voice = /^::voice::(\/uploads\/voice_\w+\.(webm|ogg|m4a))$/.exec(msg.content);
-    const body = voice ? `<div class="msg-content">🎤<audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
+    const photo = /^::photo::(\/uploads\/photo_\w+\.(png|jpg|gif|webp))$/.exec(msg.content);
+    const body = msg.content === '::unsent::' ? '<div class="msg-content"><i>Message removed</i></div>'
+      : photo ? `<div class="msg-content"><a href="${photo[1]}" target="_blank"><img class="chat-photo" src="${photo[1]}"/></a></div>`
+      : voice ? `<div class="msg-content">🎤<audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
       ? stickerHtml(msg.content)
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
@@ -497,6 +542,33 @@
         <div class="msg-time">${formatTime(msg.created_at)}</div>
         ${buildReactionTrigger(msg)}
       </div>`;
+    el.dataset.read = msg.read_at ? '1' : '';
+    const day = new Date(msg.created_at * 1000).toDateString();
+    if (box.lastElementChild?.dataset.day !== day) {
+      const chip = document.createElement('div');
+      chip.className = 'day-chip';
+      chip.textContent = day === new Date().toDateString() ? 'Today'
+        : new Date(msg.created_at * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+      box.appendChild(chip);
+    }
+    el.dataset.day = day;
+    el.querySelector('.msg-bubble').addEventListener('click', e => {
+      if (msg.content === '::unsent::' || e.target.closest('button,audio,a,.reaction-trigger,.msg-reactions')) return;
+      const old = el.querySelector('.msg-actions');
+      if (old) return old.remove();
+      const row = document.createElement('div');
+      row.className = 'msg-actions';
+      const add = (label, run) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label;
+        b.onclick = () => { run(); row.remove(); };
+        row.appendChild(b);
+      };
+      add('↩️ Reply', () => setReply(preview(msg.content)));
+      if (replyTo) add('✖ Cancel reply', () => setReply(''));
+      if (own && msg.id) add('🗑️ Unsend', () => socket.emit('dm:unsend', { id: msg.id }));
+      e.currentTarget.appendChild(row);
+    });
     box.appendChild(el);
     hydrateMedia(el);
     bindReactionTrigger(el, msg, 'dm');
@@ -743,7 +815,7 @@
       const el = document.createElement('article');
       el.className = 'post';
       el.innerHTML = `
-        <header>${miniAvatar(p.author)}<div><div class="friend-name">${escapeHtml(p.author.display_name)}</div>
+        <header>${miniAvatar(p.author)}<div data-uid="${p.author.id}"><div class="friend-name">${escapeHtml(p.author.display_name)}</div>
           <div class="friend-status">${new Date(p.created_at * 1000).toLocaleString()} · <i class="fas fa-${p.audience === 'friends' ? 'user-group' : 'earth-asia'}"></i></div></div>
           ${p.mine ? '<button class="icon-btn del" title="Delete"><i class="fas fa-trash"></i></button>' : ''}</header>
         ${p.text ? `<p class="post-text">${escapeHtml(p.text)}</p>` : ''}
@@ -868,6 +940,22 @@
       $('#themeModal').classList.add('hidden');
     } catch { toast('Could not open that photo'); }
   };
+  $('#chatPhoto').onchange = async e => {
+    const file = e.target.files[0], friend = currentDmFriend;
+    e.target.value = '';
+    if (!file || !friend) return;
+    const fd = new FormData(); fd.append('photo', file);
+    try {
+      const res = await fetch('/api/photo', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error || 'Photo failed');
+      socket.emit('dm:send', { toUserId: friend.id, content: `::photo::${data.url}` });
+    } catch { toast('Photo failed'); }
+  };
+  $('#dmInput').addEventListener('focus', () => {
+    if (window.Notification?.permission === 'default') Notification.requestPermission();
+  });
+  $('#dmInput').addEventListener('keydown', e => { if (e.key === 'Escape') setReply(''); });
   $('#dmThemeBtn').onclick = () => currentDmFriend && $('#themeModal').classList.remove('hidden');
   $('#themeClose').onclick = () => $('#themeModal').classList.add('hidden');
   $$('#themeList button').forEach(b => b.onclick = () => {
