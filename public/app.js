@@ -130,6 +130,9 @@
     $('#sidebarOverlay').classList.remove('show');
   }
 
+  // the bottom bar is the only menu, so account buttons live in Profile
+  ['#editProfileBtn', '#installBtn', '#logoutBtn'].forEach(id => $('#profileMenu').append($(id)));
+
   // ========== STATS ==========
   async function refreshStats() {
     applyStats(await (await fetch('/api/stats')).json());
@@ -565,7 +568,7 @@
     }
     el.dataset.day = day;
     el.querySelector('.msg-bubble').addEventListener('click', e => {
-      if (msg.content === '::unsent::' || e.target.closest('button,audio,a,.reaction-trigger,.msg-reactions')) return;
+      if (e.target.closest('button,audio,a,.reaction-trigger,.msg-reactions')) return;
       const old = el.querySelector('.msg-actions');
       if (old) return old.remove();
       const row = document.createElement('div');
@@ -576,9 +579,15 @@
         b.onclick = () => { run(); row.remove(); };
         row.appendChild(b);
       };
-      add('↩️ Reply', () => setReply(preview(msg.content)));
+      const gone = msg.content === '::unsent::';
+      if (!gone) add('↩️ Reply', () => setReply(preview(msg.content)));
       if (replyTo) add('✖ Cancel reply', () => setReply(''));
-      if (own && msg.id) add('🗑️ Unsend', () => socket.emit('dm:unsend', { id: msg.id }));
+      if (msg.id) add('🙈 Delete for me', () => {
+        if (confirm('Delete this message for you? The other person will still see it.')) socket.emit('dm:hide', { id: msg.id });
+      });
+      if (own && msg.id && !gone) add('🗑️ Unsend', () => {
+        if (confirm('Unsend this message for both of you?')) socket.emit('dm:unsend', { id: msg.id });
+      });
       e.currentTarget.appendChild(row);
     });
     box.appendChild(el);
