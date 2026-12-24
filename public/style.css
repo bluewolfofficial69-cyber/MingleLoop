@@ -958,3 +958,48 @@ button,.nav-item,header,.sticker-item{user-select:none;-webkit-touch-callout:non
   .tabbar b:empty{display:none}
   .main{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
 }
+
+/* animated menu icons + new games */
+#tabbar i,#inviteGameList i,#playfulList i,.sticker-cat i{transition:transform .25s,filter .25s}
+#tabbar .active i{animation:pop .5s,float 2.4s .5s ease-in-out infinite;filter:drop-shadow(0 0 7px currentColor)}
+#inviteGameList i,#playfulList i{animation:float 2.4s ease-in-out infinite}
+#inviteGameList button:nth-child(even) i,#playfulList button:nth-child(even) i{animation-delay:-1.2s}
+button:hover>i,button:active>i{transform:scale(1.2) rotate(-8deg)}
+#playfulList,#inviteGameList{max-height:55vh;overflow-y:auto}
+.tug{position:relative;display:flex;justify-content:space-between;margin:24px 0;padding:14px 4px;border-bottom:4px dashed currentColor}
+.tug b{position:absolute;top:4px;font-size:30px;transform:translateX(-50%);transition:left .15s}
+.tap-btn{font-size:24px;padding:22px 44px;touch-action:manipulation;user-select:none}
+.bomb{font-size:56px;animation:pop .8s infinite alternate}
+.boom{font-size:48px;animation:pop .6s}
+@keyframes float{50%{translate:0 -3px;rotate:6deg}}
+@keyframes pop{50%{scale:1.3}}
+@media (prefers-reduced-motion:reduce){i,.bomb,.boom{animation:none!important}}
+
+.bm{display:grid;grid-template-columns:repeat(9,1fr);gap:2px;max-width:320px;margin:auto}
+.bm i{aspect-ratio:1;display:grid;place-items:center;font-style:normal;background:#8883;border-radius:4px}
+.bm .wall{background:#666}.bm .fire{background:#ff7a00;animation:pop .4s}
+.pad{display:grid;grid-template:repeat(3,48px)/repeat(3,56px);justify-content:center;gap:6px;margin-top:10px;touch-action:manipulation;user-select:none}
+.pad button{font-size:22px;border-radius:12px}
+.pad .up{grid-area:1/2}.pad .left{grid-area:2/1}.pad .drop{grid-area:2/2}.pad .right{grid-area:2/3}.pad .down{grid-area:3/2}
+.pz{display:grid;grid-template-columns:repeat(3,72px);gap:6px;justify-content:center}
+.pz button{height:72px;font-size:26px;border-radius:12px}.pz .gap{visibility:hidden}
+
+/* chat themes */
+#themeList{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+#themeList button{padding:18px 4px;border:0;border-radius:14px;color:#fff;background:#2a2f45;cursor:pointer}
+#themeList [data-theme="love"],#dmMessages[data-theme="love"]{background:linear-gradient(160deg,#3a0d24,#7a1840)}
+#dmMessages[data-theme="love"] .msg.own .msg-bubble{background:#ff4f8b;color:#fff}
+#themeList [data-theme="ocean"],#dmMessages[data-theme="ocean"]{background:linear-gradient(160deg,#031b34,#0a4d68)}
+#dmMessages[data-theme="ocean"] .msg.own .msg-bubble{background:#0891b2;color:#fff}
+#themeList [data-theme="sunset"],#dmMessages[data-theme="sunset"]{background:linear-gradient(160deg,#2d1035,#8a3b2e)}
+#dmMessages[data-theme="sunset"] .msg.own .msg-bubble{background:#ea580c;color:#fff}
+#themeList [data-theme="forest"],#dmMessages[data-theme="forest"]{background:linear-gradient(160deg,#08200f,#1f4d2b)}
+#dmMessages[data-theme="forest"] .msg.own .msg-bubble{background:#16a34a;color:#fff}
+#themeList [data-theme="galaxy"],#dmMessages[data-theme="galaxy"]{background:linear-gradient(160deg,#090723,#35205f)}
+#dmMessages[data-theme="galaxy"] .msg.own .msg-bubble{background:#7c3aed;color:#fff}
+#themeList [data-theme="candy"],#dmMessages[data-theme="candy"]{background:linear-gradient(160deg,#3b1650,#17506b)}
+#dmMessages[data-theme="candy"] .msg.own .msg-bubble{background:#db2777;color:#fff}
+#themeList [data-theme="boishakh"],#dmMessages[data-theme="boishakh"]{background:linear-gradient(160deg,#5c0a0a,#8a2a12)}
+#dmMessages[data-theme="boishakh"] .msg.own .msg-bubble{background:#dc2626;color:#fff}
+#themeList [data-theme="night"],#dmMessages[data-theme="night"]{background:linear-gradient(160deg,#000000,#10141f)}
+#dmMessages[data-theme="night"] .msg.own .msg-bubble{background:#374151;color:#fff}

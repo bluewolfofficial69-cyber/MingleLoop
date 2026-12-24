@@ -157,6 +157,36 @@
         </form>
       <div class="seg"><button class="seg-btn active" data-pane="chats"><i class="fas fa-comment-dots"></i> Messages</button><button class="seg-btn" data-pane="games"><i class="fas fa-gamepad"></i> Games</button></div>
 <div class="games-pane hidden" id="gamesPane"><div class="games-grid">
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b6b,#ffb86b)"><i class="fas fa-burst"></i></div>
+          <h3>Bomber Friends <span class="live-tag">NEW</span></h3><p>Drop bombs and catch your friend.</p>
+          <button class="btn-primary play-btn" data-game="bomber"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6b8aff,#6bffb8)"><i class="fas fa-puzzle-piece"></i></div>
+          <h3>Puzzle Race <span class="live-tag">NEW</span></h3><p>Same puzzle, first to solve wins.</p>
+          <button class="btn-primary play-btn" data-game="puzzle"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ff6b9d,#b86bff)"><i class="fas fa-heart"></i></div>
+          <h3>Couple Match <span class="live-tag">NEW</span></h3><p>See how well you two match.</p>
+          <button class="btn-primary play-btn" data-game="couple"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#6bc5ff,#b86bff)"><i class="fas fa-hand-pointer"></i></div>
+          <h3>Tug of War <span class="live-tag">NEW</span></h3><p>Tap faster than your friend.</p>
+          <button class="btn-primary play-btn" data-game="tap"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#b86bff,#ff6b6b)"><i class="fas fa-bomb"></i></div>
+          <h3>Number Bomb <span class="live-tag">NEW</span></h3><p>Guess numbers, avoid the hidden bomb.</p>
+          <button class="btn-primary play-btn" data-game="bomb"><i class="fas fa-play"></i> Play</button>
+        </div>
+        <div class="game-card featured">
+          <div class="game-icon" style="background:linear-gradient(135deg,#ffb86b,#ff6b9d)"><i class="fas fa-dice"></i></div>
+          <h3>মজার খেলা <span class="live-tag">NEW</span></h3><p>ধাঁধা, ফ্লার্টি লাইন, সত্য নাকি সাহস।</p>
+          <button class="btn-primary play-btn" data-game="fun"><i class="fas fa-play"></i> Play</button>
+        </div>
         <div class="game-card">
           <div class="game-icon" style="background:linear-gradient(135deg,#ff6b9d,#b86bff)"><i class="fas fa-bolt"></i></div>
           <h3>Reaction Test</h3><p>Click as fast as you can when the light turns green.</p>
@@ -223,6 +253,7 @@
               <div class="dm-actions">
                 <button class="icon-btn" id="dmBackBtn" title="Back"><i class="fas fa-arrow-left"></i></button>
                 <button class="icon-btn" id="dmGameBtn" title="Invite to game"><i class="fas fa-gamepad"></i></button>
+                <button class="icon-btn" id="dmThemeBtn" title="Chat theme"><i class="fas fa-palette"></i></button>
                 <button class="icon-btn" id="dmPlayfulBtn" title="Playful chat"><i class="fas fa-dice"></i></button>
               </div>
             </div>
@@ -295,6 +326,11 @@
       <button data-type="tictactoe"><i class="fas fa-hashtag"></i> Tic-Tac-Toe</button>
       <button data-type="connect4"><i class="fas fa-circle-dot"></i> Connect Four</button>
       <button data-type="ludo"><i class="fas fa-dice-d20"></i> Ludo Race</button>
+      <button data-type="tap"><i class="fas fa-hand-pointer"></i> Tug of War</button>
+      <button data-type="bomb"><i class="fas fa-bomb"></i> Number Bomb</button>
+      <button data-type="bomber"><i class="fas fa-burst"></i> Bomber Friends</button>
+      <button data-type="puzzle"><i class="fas fa-puzzle-piece"></i> Puzzle Race</button>
+      <button data-type="couple"><i class="fas fa-heart"></i> Couple Match 💞</button>
     </div>
     <p class="hint" id="inviteGameHint"></p>
   </div>
@@ -313,8 +349,20 @@
       <button data-type="riddle"><i class="fas fa-puzzle-piece"></i> <span class="bangla">ধাঁধা</span></button>
       <button data-type="compliment"><i class="fas fa-heart"></i> <span class="bangla">মিষ্টি কথা</span></button>
       <button data-type="joke"><i class="fas fa-face-laugh"></i> <span class="bangla">মজার জোকস</span></button>
+      <button data-type="dare"><i class="fas fa-fire"></i> <span class="bangla">সাহস দেখাও</span></button>
+      <button data-type="flirt"><i class="fas fa-face-kiss-wink-heart"></i> <span class="bangla">ফ্লার্টি লাইন</span></button>
+      <button data-type="quote"><i class="fas fa-quote-left"></i> <span class="bangla">প্রবাদ ও বাণী</span></button>
+      <button data-type="answer"><i class="fas fa-lightbulb"></i> <span class="bangla">ধাঁধার উত্তর</span></button>
     </div>
     <p class="hint" id="playfulHint"></p>
+  </div>
+</div>
+
+<div id="themeModal" class="modal hidden">
+  <div class="modal-card small">
+    <button class="modal-close" id="themeClose"><i class="fas fa-xmark"></i></button>
+    <h3><i class="fas fa-palette"></i> Chat theme</h3>
+    <div id="themeList"><button data-theme="">💬 Default</button><button data-theme="love">💖 Love</button><button data-theme="ocean">🌊 Ocean</button><button data-theme="sunset">🌅 Sunset</button><button data-theme="forest">🌿 Forest</button><button data-theme="galaxy">🌌 Galaxy</button><button data-theme="candy">🍭 Candy</button><button data-theme="boishakh">🎉 বৈশাখ</button><button data-theme="night">🌙 Night</button></div>
   </div>
 </div>
 
@@ -420,6 +468,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js" defer></script>
+<script src="/bangla.js"></script>
 <script src="/app.js"></script>
 <script src="/pwa.js"></script>
 </body>

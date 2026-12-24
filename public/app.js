@@ -261,6 +261,9 @@
       if (roomId !== currentGameRoomId) return;
       renderLiveGame(state, myIdx);
     });
+    socket.on('theme', ({ withUserId, theme }) => {
+      if (currentDmFriend?.id === withUserId) $('#dmMessages').dataset.theme = theme;
+    });
     socket.on('game:declined', () => toast('Invite declined'));
     socket.on('game:error', ({ message }) => toast(message));
     socket.on('game:partner-left', ({ roomId }) => {
@@ -767,6 +770,13 @@
     $('#inviteGameModal').classList.add('hidden');
   });
 
+  $('#dmThemeBtn').onclick = () => currentDmFriend && $('#themeModal').classList.remove('hidden');
+  $('#themeClose').onclick = () => $('#themeModal').classList.add('hidden');
+  $$('#themeList button').forEach(b => b.onclick = () => {
+    if (currentDmFriend) socket.emit('theme:set', { withUserId: currentDmFriend.id, theme: b.dataset.theme });
+    $('#themeModal').classList.add('hidden');
+  });
+
   $('#dmPlayfulBtn').onclick = () => {
     if (!currentDmFriend) return;
     $('#playfulHint').textContent = '';
@@ -830,8 +840,7 @@
     ]
   };
   function playfulMessage(type) {
-    const arr = PLAYFUL_BANGLA[type] || PLAYFUL_BANGLA.truth;
-    return arr[Math.floor(Math.random() * arr.length)];
+    return window.funBangla(type, PLAYFUL_BANGLA[type] || []);
   }
 
   // ========== PROFILE EDIT ==========
@@ -896,7 +905,12 @@
     $('#gameContainer').innerHTML = '';
   };
   function openSoloGame(name) {
-    if (['rps', 'tictactoe', 'connect4', 'ludo'].includes(name)) {
+    if (name === 'fun') {
+      if (!currentDmFriend) { showPane('chats'); toast('Pick a chat, then tap the 🎲 button'); return; }
+      $('#dmPlayfulBtn').click();
+      return;
+    }
+    if (['rps', 'tictactoe', 'connect4', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple'].includes(name)) {
       if (!currentDmFriend) {
         showPane('chats'); toast('Pick a chat, then tap the 🎮 button');
         return;
@@ -1062,7 +1076,9 @@
 
   const GAMES = {
     rps: ['Rock Paper Scissors', 'hand-scissors'], tictactoe: ['Tic-Tac-Toe', 'hashtag'],
-    connect4: ['Connect Four', 'circle-dot'], ludo: ['Ludo Race', 'dice-d20']
+    connect4: ['Connect Four', 'circle-dot'], ludo: ['Ludo Race', 'dice-d20'],
+    tap: ['Tug of War', 'hand-pointer'], bomber: ['Bomber Friends', 'burst'],
+    puzzle: ['Puzzle Race', 'puzzle-piece'], couple: ['Couple Match', 'heart'], bomb: ['Number Bomb', 'bomb']
   };
   function renderLiveGame(state, myIdx) {
     const c = $('#liveGameContainer');
@@ -1119,7 +1135,34 @@
       `;
     }
 
-    const winnerText = state.ended
+    if (state.type === 'tap') {
+      const toMe = (myIdx === 0 ? -1 : 1) * state.meta.pull; // + means I'm winning
+      boardHTML = `<div class="tug"><span>🏁 You</span><b style="left:${50 - toMe * 2.25}%">🪢</b><span>🏁</span></div>
+        ${state.ended ? '' : '<button class="game-btn tap-btn" id="tapBtn">👆 TAP!</button>'}`;
+    } else if (state.type === 'bomb') {
+      const { low, high, boom } = state.meta;
+      boardHTML = state.ended ? `<div class="boom">💥 ${boom}</div>` : `<div class="bomb">💣</div>
+        <p>${low} – ${high}</p>${state.turn === myIdx ? `<input id="bombNum" type="number" inputmode="numeric" min="${low}" max="${high}"/>
+        <button class="game-btn" id="bombBtn">Pick</button>` : '<p>Waiting for opponent...</p>'}`;
+    }
+
+    if (state.type === 'bomber') {
+      const { pos, bombs, fire } = state.meta;
+      boardHTML = `<p>You are 😎 · blast reaches 2 squares</p><div class="bm">${state.board.map((v, i) =>
+        `<i class="${fire.includes(i) ? 'fire' : v === 2 ? 'wall' : ''}">${pos[myIdx] === i ? '😎' : pos[1 - myIdx] === i ? '👻' : bombs.includes(i) ? '💣' : fire.includes(i) ? '🔥' : v === 1 ? '📦' : ''}</i>`).join('')}</div>
+        ${state.ended ? '' : `<div class="pad">${[['up', '⬆️'], ['left', '⬅️'], ['drop', '💣'], ['right', '➡️'], ['down', '⬇️']].map(([d, e]) => `<button class="${d}" data-d="${d}">${e}</button>`).join('')}</div>`}`;
+    } else if (state.type === 'puzzle') {
+      const [mine, theirs] = [myIdx, 1 - myIdx].map(p => state.meta.boards[p]);
+      boardHTML = `<p>Order 1–8 first! Opponent: ${theirs.filter((v, i) => v === i + 1).length}/8</p>
+        <div class="pz">${mine.map((v, i) => `<button data-t="${i}" class="${v ? '' : 'gap'}">${v || ''}</button>`).join('')}</div>`;
+    } else if (state.type === 'couple') {
+      const { q, i, picks, match, last } = state.meta;
+      boardHTML = state.ended ? `<div class="boom">💖 ${match * 20}%</div><p>${match}/${q.length} মিলেছে</p>`
+        : `<p>${last}</p><h4>${i + 1}/${q.length}: ${q[i][0]}</h4>${picks[myIdx] ? '<p>সঙ্গীর উত্তরের অপেক্ষা…</p>'
+        : [1, 2].map(n => `<button class="game-btn" data-c="${n}">${q[i][n]}</button>`).join('')}`;
+    }
+
+    const winnerText = state.type === 'couple' ? '' : state.ended
       ? (state.winner === -1 ? '🤝 Draw!' :
          state.winner === myIdx ? '🎉 You win!' : `😔 ${escapeHtml(oppP.displayName)} wins`)
       : '';
@@ -1142,6 +1185,15 @@
         ${winnerText ? `<div class="game-score">${winnerText}</div>` : ''}
       </div>
     `;
+
+    const send = move => socket.emit('game:move', { roomId: currentGameRoomId, move });
+    c.querySelectorAll('[data-d]').forEach(b => b.onpointerdown = () => send(b.dataset.d === 'drop' ? { drop: true } : { dir: b.dataset.d }));
+    c.querySelectorAll('[data-t]').forEach(b => b.onclick = () => send({ tile: +b.dataset.t }));
+    c.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send({ pick: +b.dataset.c, q: state.meta.i }));
+    const tapBtn = c.querySelector('#tapBtn');
+    if (tapBtn) tapBtn.onpointerdown = () => socket.emit('game:move', { roomId: currentGameRoomId, move: {} });
+    const bombBtn = c.querySelector('#bombBtn');
+    if (bombBtn) bombBtn.onclick = () => socket.emit('game:move', { roomId: currentGameRoomId, move: { n: Number(c.querySelector('#bombNum').value) } });
 
     if (state.type === 'tictactoe') {
       c.querySelectorAll('.ttt-cell').forEach(cell => {
