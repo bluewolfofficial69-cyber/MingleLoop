@@ -3,12 +3,15 @@ const rooms = new Map();
 
 function joinQueue(entry, allowed = () => true) {
   for (let i = queue.length - 1; i >= 0; i--) if (queue[i].userId === entry.userId) queue.splice(i, 1);
-  const match = queue.find(u =>
+  const fits = queue.filter(u =>
     u.socketId !== entry.socketId &&
     u.userId !== entry.userId &&
     allowed(u.userId, entry.userId) &&
     compatible(u, entry)
   );
+  // gender is a preference: take someone who fits it if possible, otherwise anyone
+  const likes = (a, b) => !a.gender || a.gender === 'unspecified' || a.gender === b.own;
+  const match = fits.find(u => likes(u, entry) && likes(entry, u)) || fits[0];
   if (match) {
     removeFromQueue(match.socketId);
     return createRoom(match, entry);
@@ -18,8 +21,8 @@ function joinQueue(entry, allowed = () => true) {
 }
 
 function compatible(a, b) {
-  const ia = (a.interests || '').split(',').filter(Boolean);
-  const ib = (b.interests || '').split(',').filter(Boolean);
+  const ia = String(a.interests || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  const ib = String(b.interests || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
   if (!ia.length || !ib.length) return true;
   return ia.some(x => ib.includes(x));
 }

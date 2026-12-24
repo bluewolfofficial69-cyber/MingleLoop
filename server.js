@@ -227,7 +227,8 @@ app.patch('/api/me', requireAuth, (req, res) => {
       location = COALESCE(?, location),
       website = COALESCE(?, website)
     WHERE id = ?
-  `).run(displayName || null, bio ?? null, interests ?? null, gender || null, /^#[0-9a-f]{6}$/i.test(avatarColor) ? avatarColor : null, text(location, 60), site, req.user.id);
+  `).run(text(displayName, 30) || null, text(bio, 500), text(interests, 200),
+    ['unspecified', 'male', 'female', 'other'].includes(gender) ? gender : null, /^#[0-9a-f]{6}$/i.test(avatarColor) ? avatarColor : null, text(location, 60), site, req.user.id);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: publicUser(user) });
 });
@@ -490,7 +491,8 @@ io.on('connection', (socket) => {
       socketId: socket.id,
       userId,
       interests: interests || user.interests || '',
-      gender: gender || ''
+      gender: gender || '',
+      own: user.gender
     };
     if (findRoomBySocket(socket.id)) return;
     const match = joinQueue(entry, (a, b) => !isBlocked(a, b));
@@ -549,7 +551,7 @@ io.on('connection', (socket) => {
 
   function leaveRandomRoom(roomId, { notifyOther = true, event = 'random:left' } = {}) {
     const room = getRoom(roomId);
-    if (!room) return;
+    if (!room || (room.a.socketId !== socket.id && room.b.socketId !== socket.id)) return;
     const other = room.a.socketId === socket.id ? room.b : room.a;
     endRoom(roomId);
     socket.leave(roomId);
@@ -565,10 +567,10 @@ io.on('connection', (socket) => {
 
   socket.on('random:report', ({ roomId, reason }) => {
     const room = getRoom(roomId);
-    if (!room) return;
+    if (!room || (room.a.socketId !== socket.id && room.b.socketId !== socket.id)) return;
     const other = room.a.socketId === socket.id ? room.b : room.a;
     db.prepare('INSERT INTO reports (reporter_id, reported_user_id, reason) VALUES (?, ?, ?)')
-      .run(userId, other.userId, (reason || '').slice(0, 300));
+      .run(userId, other.userId, String(reason || '').slice(0, 300));
     socket.emit('random:reported');
   });
 
