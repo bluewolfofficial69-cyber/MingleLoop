@@ -1003,3 +1003,11 @@ button:hover>i,button:active>i{transform:scale(1.2) rotate(-8deg)}
 #dmMessages[data-theme="boishakh"] .msg.own .msg-bubble{background:#dc2626;color:#fff}
 #themeList [data-theme="night"],#dmMessages[data-theme="night"]{background:linear-gradient(160deg,#000000,#10141f)}
 #dmMessages[data-theme="night"] .msg.own .msg-bubble{background:#374151;color:#fff}
+
+/* one menu only: bottom bar on phones, sidebar on desktop */
+@media (max-width:1023px){.sidebar .nav{display:none}}
+.play-cta{display:none!important}
+#dmMessages[data-theme="photo"]{background-size:cover;background-position:center}
+/* stickers and emoji keep their own colours on every theme */
+#dmMessages[data-theme]:not([data-theme=""]) .msg-bubble:not(:has(.msg-content)){background:transparent;border-color:transparent;box-shadow:none}
+#dmMessages[data-theme]:not([data-theme=""]) .msg-sticker{background:transparent;border-color:transparent}

@@ -262,7 +262,7 @@
       renderLiveGame(state, myIdx);
     });
     socket.on('theme', ({ withUserId, theme }) => {
-      if (currentDmFriend?.id === withUserId) $('#dmMessages').dataset.theme = theme;
+      if (currentDmFriend?.id === withUserId) applyTheme(theme);
     });
     socket.on('game:declined', () => toast('Invite declined'));
     socket.on('game:error', ({ message }) => toast(message));
@@ -770,6 +770,27 @@
     $('#inviteGameModal').classList.add('hidden');
   });
 
+  function applyTheme(theme) {
+    const box = $('#dmMessages'), photo = theme.startsWith('data:');
+    box.dataset.theme = photo ? 'photo' : theme;
+    box.style.backgroundImage = photo ? `linear-gradient(#0006, #0006), url("${theme}")` : '';
+  }
+  $('#themePhoto').onchange = async e => {
+    const file = e.target.files[0], friend = currentDmFriend;
+    e.target.value = '';
+    if (!file || !friend) return;
+    try {
+      const img = await createImageBitmap(file);
+      const k = Math.min(1, 1000 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = img.width * k; cv.height = img.height * k;
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const theme = cv.toDataURL('image/jpeg', 0.7);
+      if (theme.length > 700000) return toast('Photo is too large, try another');
+      socket.emit('theme:set', { withUserId: friend.id, theme });
+      $('#themeModal').classList.add('hidden');
+    } catch { toast('Could not open that photo'); }
+  };
   $('#dmThemeBtn').onclick = () => currentDmFriend && $('#themeModal').classList.remove('hidden');
   $('#themeClose').onclick = () => $('#themeModal').classList.add('hidden');
   $$('#themeList button').forEach(b => b.onclick = () => {
