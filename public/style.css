@@ -1326,3 +1326,11 @@ canvas.g3{display:block;margin:8px auto;max-width:100%;border-radius:18px;backgr
 
 .profile-info p.interests,.ig-bio p.interests{margin:4px 0;font-size:13px;font-weight:600;letter-spacing:.6px;line-height:1.6;background:linear-gradient(90deg,#fde68a,#f9a8d4,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content;max-width:100%}
 .interests:empty{display:none}
+
+/* login title in the same purple-to-pink as the buttons */
+:root { color-scheme: dark; }
+.auth-card .brand h1 {
+  font-family: 'Sora', sans-serif; font-weight: 800;
+  background: linear-gradient(135deg, #b978ff, #e879f9, #ff6fb5);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
