@@ -5,7 +5,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const multer = require('multer');
 
-const MAX_STICKERS = 300;
+const MAX_STICKERS = Infinity; // no pack limit
 const IMAGE_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
 
 // trust the file's bytes, not the client-declared type
@@ -184,6 +184,23 @@ module.exports = function extras({ app, db, io, requireAuth, isBlocked, UPLOAD_D
     res.json({ ok: true });
   }));
 
+  app.patch('/api/stickers/pack', requireAuth, wrap((req, res) => {
+    const from = String(req.body?.from || ''), to = String(req.body?.to || '').trim().slice(0, 40);
+    if (!to) return res.status(400).json({ error: 'Name required' });
+    db.prepare('UPDATE stickers SET pack=? WHERE user_id=? AND pack=?').run(to, req.user.id, from);
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/voice', requireAuth,
+    (req, res, next) => run(memory({ fileSize: 2 * 1024 * 1024, files: 1 }).single('voice'), req, res, next),
+    wrap((req, res) => {
+      const b = req.file?.buffer;
+      const ext = !b || b.length < 12 ? null : b.readUInt32BE(0) === 0x1a45dfa3 ? '.webm'
+        : b.toString('ascii', 0, 4) === 'OggS' ? '.ogg' : b.toString('ascii', 4, 8) === 'ftyp' ? '.m4a' : null;
+      if (!ext) return res.status(400).json({ error: 'Unsupported recording' });
+      res.json({ url: save('voice', req.user.id, { ext, data: b }) });
+    }));
+
   const importing = new Set();
   app.post('/api/stickers/telegram', requireAuth, wrap(async (req, res) => {
     const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -207,7 +224,7 @@ module.exports = function extras({ app, db, io, requireAuth, isBlocked, UPLOAD_D
       const pack = String(set.title || name).slice(0, 40);
       db.prepare('DELETE FROM stickers WHERE user_id=? AND pack=?').run(req.user.id, pack);
       let added = 0, failed = 0;
-      for (const st of set.stickers.slice(0, 120)) {
+      for (const st of set.stickers.slice(0, 200)) {
         if (count(req.user.id) >= MAX_STICKERS) break;
         try {
           const file = await api('getFile', { file_id: st.file_id });
