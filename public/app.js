@@ -1426,5 +1426,12 @@
     window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2200);
   }
 
+  // close the developer-info popover when tapping elsewhere
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('.dev-chip[open]').forEach(chip => {
+      if (!chip.contains(e.target)) chip.removeAttribute('open');
+    });
+  });
+
   checkAuth();
 })();
