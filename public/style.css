@@ -1279,3 +1279,50 @@ canvas.g3{display:block;margin:8px auto;max-width:100%;border-radius:18px;backgr
 @media all{
   #mobileMenuBtn,#sidebar,#sidebarOverlay{display:none!important}
 }
+
+/* Instagram-style profile */
+.gem{font-size:.7em;color:#c4b5fd;filter:drop-shadow(0 0 6px #a855f7)}
+#view-profile .profile-view{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;padding:14px 14px 6px;align-content:start;align-items:center}
+.profile-view>*{grid-column:1/-1;min-width:0}
+.profile-view>.my-cover{margin-bottom:-52px}
+#view-profile .profile-view>.profile-big-avatar{grid-column:1;width:96px;height:96px;border-radius:50%;z-index:1;border:3px solid transparent;background-clip:padding-box;box-shadow:0 0 0 3px #ec4899,0 8px 26px var(--accent-glow);margin-left:8px}
+.profile-view>.my-stats{grid-column:2;align-self:end;border:0;padding:0}
+.profile-view>.profile-info h3{font-size:20px}
+.profile-info p{margin-bottom:3px}
+.profile-info .bio{margin-top:4px}
+.profile-stats .profile-stat strong{font-size:18px}
+.profile-view .profile-details,.ig-bio .profile-details{justify-content:flex-start}
+.ig-actions{display:flex;gap:8px}
+.ig-actions button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--border);background:rgba(255,255,255,.08);color:var(--text);font-weight:600;cursor:pointer}
+#profileMenu #editProfileBtn{display:none}
+#profileMenu{padding:0 14px}
+.social-card.ig-card{align-items:stretch;text-align:left;gap:12px;padding:0 14px 18px}
+.ig-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:12px 0;background:var(--card-solid)}
+.ig-back{width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:16px;cursor:pointer}
+.ig-card .profile-cover{height:110px}
+.ig-head{display:flex;align-items:center;gap:12px;margin-top:-48px;position:relative}
+.ig-ring{padding:3px;border-radius:50%;background:linear-gradient(45deg,#f59e0b,#ec4899,#8b5cf6);flex-shrink:0}
+.ig-ring .avatar,.social-card .ig-ring .avatar{width:84px;height:84px;font-size:30px;border:3px solid var(--card-solid);border-radius:50%}
+.ig-head .profile-stats{border:0;padding:44px 0 0}
+.ig-bio h3{margin:0 0 3px;font-size:17px}
+.ig-bio p{font-size:14px}
+.ig-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.ig-chips span{padding:4px 11px;border-radius:99px;font-size:12px;background:rgba(168,85,247,.16);border:1px solid rgba(168,85,247,.35)}
+.ig-posts{width:100%}
+.ig-tabs{display:flex;border-top:1px solid var(--border);margin-bottom:3px}
+.ig-tabs button{flex:1;padding:12px;background:none;border:0;border-bottom:2px solid transparent;color:var(--text-dim);font-size:17px;cursor:pointer}
+.ig-tabs button.active{color:#fff;border-bottom-color:#ec4899}
+.ig-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.ig-tile{aspect-ratio:1;border:0;padding:0;overflow:hidden;background:rgba(255,255,255,.06);color:var(--text);cursor:pointer;min-width:0}
+.ig-tile img{width:100%;height:100%;object-fit:cover;margin:0}
+.ig-tile span{display:block;padding:8px;font-size:12px;overflow:hidden;overflow-wrap:anywhere}
+.ig-list .post{width:100%;text-align:left}
+.ig-list .post img{max-width:100%}
+.ig-empty{text-align:center;padding:30px 0;color:var(--text-dim)}
+.ig-empty i{font-size:30px;margin-bottom:8px}
+.modal:has(>.ig-card){padding:0}
+.modal-card.social-card.ig-card{height:100dvh;max-height:100dvh;border-radius:0;border:0;background:var(--card-solid)}
+.ig-card .ig-bio h3{display:block;font-weight:700;font-family:inherit}
+
+.profile-info p.interests,.ig-bio p.interests{margin:4px 0;font-size:13px;font-weight:600;letter-spacing:.6px;line-height:1.6;background:linear-gradient(90deg,#fde68a,#f9a8d4,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content;max-width:100%}
+.interests:empty{display:none}

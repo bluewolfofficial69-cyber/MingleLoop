@@ -101,7 +101,7 @@
     $('#profUsername').textContent = '@' + me.username;
     $('#profBio').textContent = me.bio || 'No bio yet.';
     $('#profJoined').textContent = 'Joined ' + new Date(me.createdAt * 1000).toLocaleDateString();
-    $('#profInterests').textContent = me.interests ? 'Interests: ' + me.interests : '';
+    $('#profInterests').textContent = (me.interests || '').split(',').map(t => t.trim()).filter(Boolean).join(' • ');
   }
 
   // ========== NAV ==========

@@ -17,6 +17,7 @@
   const open = (...nodes) => {
     const x = el('button', 'modal-close', '×');
     x.onclick = () => modal.classList.add('hidden');
+    card.classList.remove('ig-card');
     card.replaceChildren(x, ...nodes);
     modal.classList.remove('hidden');
   };
@@ -122,11 +123,49 @@
   }, true);
   subscribe(false);
 
+  const icon = cls => { const i = el('i', `fas ${cls}`); i.setAttribute('aria-hidden', 'true'); return i; };
+  const withIcon = (node, cls, text) => { node.replaceChildren(icon(cls), document.createTextNode(' ' + text)); return node; };
+  const gem = () => { const i = icon('fa-gem'); i.classList.add('gem'); return i; };
+  const stat = (n, label) => { const s = el('div', 'profile-stat'); s.append(el('strong', '', String(n)), el('span', '', label)); return s; };
+  const ring = node => { const r = el('div', 'ig-ring'); r.append(node); return r; };
+  // Instagram-style posts: a square grid or a full list
+  const postTabs = posts => {
+    const wrap = el('div', 'ig-posts'), bar = el('div', 'ig-tabs'), body = el('div');
+    const full = p => {
+      const post = el('article', 'post');
+      post.append(el('small', '', new Date(p.created_at * 1000).toLocaleString()), el('p', 'post-text', p.text));
+      if (p.image_url) post.append(picture(p.image_url));
+      return post;
+    };
+    const show = list => {
+      [...bar.children].forEach((b, i) => b.classList.toggle('active', i === (list ? 1 : 0)));
+      body.className = list ? 'ig-list' : 'ig-grid';
+      if (!posts.length) {
+        const none = el('div', 'ig-empty');
+        none.append(icon('fa-camera'), el('p', '', 'No posts yet'));
+        body.className = ''; body.replaceChildren(none); return;
+      }
+      body.replaceChildren(...posts.map((p, i) => {
+        if (list) return full(p);
+        const tile = el('button', 'ig-tile'); tile.type = 'button';
+        tile.setAttribute('aria-label', 'Open post');
+        tile.append(p.image_url ? picture(p.image_url) : el('span', '', p.text));
+        tile.onclick = () => { show(true); body.children[i].scrollIntoView({ block: 'nearest' }); };
+        return tile;
+      }));
+    };
+    [['fa-table-cells', 'Grid view'], ['fa-bars', 'List view']].forEach(([cls, label], i) => {
+      const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', label);
+      b.append(icon(cls)); b.onclick = () => show(i === 1); bar.append(b);
+    });
+    wrap.append(bar, body); show(false);
+    return wrap;
+  };
   const details = u => {
     const box = el('div', 'profile-details');
-    if (u.location) box.append(el('p', '', `📍 ${u.location}`));
+    if (u.location) box.append(withIcon(el('p'), 'fa-location-dot', u.location));
     if (/^https?:\/\//i.test(u.website || '')) {
-      const a = el('a', '', `🔗 ${u.website.replace(/^https?:\/\//i, '')}`);
+      const a = withIcon(el('a'), 'fa-link', u.website.replace(/^https?:\/\//i, ''));
       a.href = u.website; a.target = '_blank'; a.rel = 'noopener noreferrer';
       box.append(a);
     }
@@ -137,27 +176,31 @@
     if (u.cover_url) c.style.backgroundImage = `url("${u.cover_url}")`;
     return c;
   };
-  const photoGrid = posts => {
-    const grid = el('div', 'photo-grid');
-    posts.filter(p => p.image_url).slice(0, 9).forEach(p => grid.append(picture(p.image_url)));
-    return grid;
-  };
 
   // own profile tab: cover, location, link and photos
   const page = $('#view-profile .profile-view');
   const myCover = el('div', 'my-cover'), myExtra = el('div', 'my-extra');
   const coverInput = el('input'); coverInput.type = 'file'; coverInput.accept = 'image/*'; coverInput.hidden = true;
-  const coverBtn = el('button', 'cover-btn', '📷 Change cover'); coverBtn.type = 'button';
+  const coverBtn = el('button', 'cover-btn'); coverBtn.type = 'button';
+  const coverLabel = () => withIcon(coverBtn, 'fa-camera', 'Edit cover');
+  coverLabel();
   coverBtn.onclick = () => coverInput.click();
-  page.prepend(myCover); page.append(myExtra);
+  page.prepend(myCover);
+  const myStats = el('div', 'profile-stats my-stats');
+  $('#profAvatar').after(myStats);
+  page.append(myExtra);
   async function loadMine() {
     const me = await fetch('/api/moments/me');
     if (!me.ok) return;
     const res = await fetch(`/api/profile/${(await me.json()).id}`);
     if (!res.ok) return;
-    const { user: u, posts } = await res.json();
+    const { user: u, friends, views, posts } = await res.json();
+    myStats.replaceChildren(stat(posts.length, 'Posts'), stat(friends, 'Friends'), stat(views ?? 0, 'Views'));
+    $('#profDisplayName').querySelector('.gem')?.remove();
+    $('#profDisplayName').append(' ', gem());
     myCover.replaceChildren(coverBox(u), coverBtn, coverInput);
-    myExtra.replaceChildren(details(u), photoGrid(posts));
+    myExtra.replaceChildren(postTabs(posts));
+    myLinks.replaceChildren(details(u));
   }
   coverInput.onchange = async () => {
     const file = coverInput.files[0];
@@ -174,7 +217,7 @@
       const res = await fetch('/api/me/cover', { method: 'POST', body: fd });
       if (!res.ok) throw new Error();
       await loadMine();
-      coverBtn.textContent = '📷 Change cover';
+      coverLabel();
     } catch { coverBtn.textContent = 'Upload failed. Tap to retry'; }
     coverBtn.disabled = false;
   };
@@ -187,44 +230,31 @@
     if (!res.ok) return;
     const { user: u, friend, friends, views, posts } = await res.json();
 
-    const cover = coverBox(u);
-    const av = avatar(u); av.classList.add('profile-cover-avatar');
-    const header = el('div', 'profile-card-header');
-    header.append(cover, av);
-
-    const name = el('div', 'profile-card-name');
-    name.append(el('h3', '', u.display_name), el('p', 'profile-card-handle', `@${u.username}`));
+    const top = el('div', 'ig-top'), back = el('button', 'ig-back');
+    back.type = 'button'; back.setAttribute('aria-label', 'Back');
+    back.append(icon('fa-arrow-left'));
+    back.onclick = () => modal.classList.add('hidden');
+    top.append(back, el('strong', '', u.username), gem());
 
     const stats = el('div', 'profile-stats');
-    const stat = (n, label) => { const s = el('div', 'profile-stat'); s.append(el('strong', '', String(n)), el('span', '', label)); return s; };
-    stats.append(stat(friends, 'Friends'), stat(posts.length, 'Posts'));
-    if (views !== null) stats.append(stat(views, 'Profile views'));
+    stats.append(stat(friend ? posts.length : '–', 'Posts'), stat(friends, 'Friends'));
+    if (views !== null) stats.append(stat(views, 'Views'));
+    const head = el('div', 'ig-head');
+    head.append(ring(avatar(u)), stats);
 
-    const nodes = [header, name, details(u), stats];
-    if (posts.some(p => p.image_url)) nodes.push(photoGrid(posts));
+    const bio = el('div', 'ig-bio');
+    bio.append(el('h3', '', u.display_name));
+    if (u.bio) bio.append(el('p', '', u.bio));
+    const likes = (u.interests || '').split(',').map(t => t.trim()).filter(Boolean).join(' • ');
+    if (likes) bio.append(el('p', 'interests', likes));
+    bio.append(details(u));
 
-    if (u.bio || u.interests) {
-      const about = el('div', 'profile-about');
-      about.append(el('h4', '', 'About'));
-      if (u.bio) about.append(el('p', '', u.bio));
-      if (u.interests) about.append(el('p', 'profile-card-handle', u.interests));
-      nodes.push(about);
-    }
-
-    if (!friend) {
-      nodes.push(el('p', 'empty', 'Add as a friend to see their posts.'));
-    } else if (posts.length) {
-      nodes.push(el('h4', 'profile-posts-title', 'Posts'));
-      posts.forEach(p => {
-        const post = el('article', 'post');
-        post.append(el('small', '', new Date(p.created_at * 1000).toLocaleString()), el('p', 'post-text', p.text));
-        if (p.image_url) post.append(picture(p.image_url));
-        nodes.push(post);
-      });
-    } else {
-      nodes.push(el('p', 'empty', 'No posts yet.'));
-    }
+    const nodes = [top, coverBox(u), head, bio,
+      friend ? postTabs(posts) : el('p', 'empty', 'Add as a friend to see their posts.')];
     open(...nodes);
+    card.classList.add('ig-card');
+    card.querySelector('.modal-close').remove();
+    card.scrollTop = 0;
   }
 
   async function load() {
@@ -246,11 +276,15 @@
     if (head) profile(head.dataset.uid);
   });
   document.querySelectorAll('[data-view="friends"]').forEach(b => b.addEventListener('click', load));
-  const mine = button('👁 My profile page', async () => {
-    const res = await fetch('/api/moments/me');
-    if (res.ok) profile((await res.json()).id);
-  });
-  $('#view-profile .profile-view').append(mine);
+  const action = (cls, label, run) => withIcon(Object.assign(el('button'), { type: 'button', onclick: run }), cls, label);
+  const myLinks = el('div', 'my-links'), actions = el('div', 'ig-actions');
+  actions.append(
+    action('fa-pen', 'Edit profile', () => $('#editProfileBtn').click()),
+    action('fa-eye', 'View profile', async () => {
+      const res = await fetch('/api/moments/me');
+      if (res.ok) profile((await res.json()).id);
+    }));
+  myExtra.before(myLinks, actions);
   // the app's socket is private, so refresh while the feed is open
   setInterval(() => { if (tray.offsetParent) load(); }, 30000);
   load();
