@@ -20,34 +20,36 @@
     };
   });
 
+  // never fail silently: a dropped connection or a server error page becomes a message
+  async function send(url, body) {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return { ok: res.ok, data: await res.json() };
+    } catch {
+      return { ok: false, data: { error: 'Could not reach the server. Try again.' } };
+    }
+  }
+
   $('#loginForm').onsubmit = async (e) => {
     e.preventDefault();
-    const res = await fetch('/api/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: $('#loginUsername').value.trim(),
-        password: $('#loginPassword').value
-      })
+    const { ok, data } = await send('/api/login', {
+      username: $('#loginUsername').value.trim(),
+      password: $('#loginPassword').value
     });
-    const data = await res.json();
-    if (!res.ok) { $('#loginErr').textContent = data.error; return; }
+    if (!ok) { $('#loginErr').textContent = data.error; return; }
     me = data.user; bootApp();
   };
 
   $('#registerForm').onsubmit = async (e) => {
     e.preventDefault();
-    const res = await fetch('/api/register', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: $('#regUsername').value.trim(),
-        password: $('#regPassword').value,
-        displayName: $('#regDisplayName').value.trim(),
-        interests: $('#regInterests').value.trim(),
-        gender: $('#regGender').value
-      })
+    const { ok, data } = await send('/api/register', {
+      username: $('#regUsername').value.trim(),
+      password: $('#regPassword').value,
+      displayName: $('#regDisplayName').value.trim(),
+      interests: $('#regInterests').value.trim(),
+      gender: $('#regGender').value
     });
-    const data = await res.json();
-    if (!res.ok) { $('#regErr').textContent = data.error; return; }
+    if (!ok) { $('#regErr').textContent = data.error; return; }
     me = data.user; bootApp();
   };
 
@@ -66,6 +68,10 @@
   }
 
   function bootApp() {
+    // close the phone keyboard and undo its page scroll, or the menus sit off screen
+    document.activeElement?.blur?.();
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = document.body.scrollTop = 0;
     $('#authScreen').classList.add('hidden');
     $('#app').classList.remove('hidden');
     updateProfileUI();

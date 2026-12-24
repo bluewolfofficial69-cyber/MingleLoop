@@ -99,7 +99,7 @@
     const side = (x, pick) => `<g transform="translate(${x} 75)"><g class="${play ? 'shake' : ''}">${hand(pick)}</g></g>`;
     return `<p>You ${scores[me]} : ${scores[1 - me]} Friend (first to 3)</p>`
       + stage(`<rect width="300" height="130" rx="14" fill="#312e81"/>${side(80, show ? last[me] : picks[me] || 'rock')}${side(220, show ? last[1 - me] : 'rock')}<text x="62" y="122">You</text><text x="196" y="122">Friend</text>`)
-      + (s.ended ? '' : `<div class="arena-btns">${['rock', 'paper', 'scissors'].map(p => `<button class="game-btn rps-choice ${picks[me] === p ? 'picked' : ''}" data-pick="${p}">${p}</button>`).join('')}</div>`);
+      + (s.ended ? '' : `<div class="arena-btns">${['rock', 'paper', 'scissors'].map(p => `<button class="game-btn rps-choice ${picks[me] === p ? 'picked' : ''}" data-pick="${p}"><i class="fas fa-${{ rock: 'hand-back-fist', paper: 'hand', scissors: 'hand-scissors' }[p]}"></i><span>${p[0].toUpperCase() + p.slice(1)}</span></button>`).join('')}</div>`);
   }
 
   function bomb(s, me) {
