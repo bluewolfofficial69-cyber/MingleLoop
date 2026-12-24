@@ -42,6 +42,7 @@ db.exec(`
     UNIQUE(user_id, friend_id)
   );
 
+  CREATE TABLE IF NOT EXISTS message_hidden (message_id INTEGER, user_id INTEGER, UNIQUE(user_id, message_id));
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     room TEXT NOT NULL,

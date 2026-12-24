@@ -264,9 +264,9 @@ app.get('/api/friends', requireAuth, (req, res) => {
     .map(u => ({ ...card(u), lastSeen: u.last_seen, isFriend: friendIds.includes(u.id),
       unread: unread.get(`dm-${Math.min(me, u.id)}-${Math.max(me, u.id)}`, u.id).n }));
   // newest conversation first, with a preview, like other messengers
-  const last = db.prepare('SELECT content, user_id, created_at FROM messages WHERE room = ? ORDER BY id DESC LIMIT 1');
+  const last = db.prepare('SELECT content, user_id, created_at FROM messages WHERE room = ? AND id NOT IN (SELECT message_id FROM message_hidden WHERE user_id = ?) ORDER BY id DESC LIMIT 1');
   for (const f of friends) {
-    const m = last.get(`dm-${Math.min(me, f.id)}-${Math.max(me, f.id)}`);
+    const m = last.get(`dm-${Math.min(me, f.id)}-${Math.max(me, f.id)}`, me);
     if (m) Object.assign(f, { lastMessage: m.content.slice(0, 200), lastMine: m.user_id === me, lastAt: m.created_at });
   }
   friends.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
@@ -409,7 +409,7 @@ io.on('connection', (socket) => {
     const room = dmRoomName(userId, withUserId);
     markRead(room, withUserId);
     toUser(withUserId, 'dm:seen', { by: userId });
-    const messages = db.prepare('SELECT * FROM messages WHERE room = ? ORDER BY id DESC LIMIT 50').all(room).reverse();
+    const messages = db.prepare('SELECT * FROM messages WHERE room = ? AND id NOT IN (SELECT message_id FROM message_hidden WHERE user_id = ?) ORDER BY id DESC LIMIT 50').all(room, userId).reverse();
     socket.emit('dm:history', { withUserId, messages: withReactions(messages) });
     socket.emit('theme', { withUserId, theme: db.prepare('SELECT theme FROM chat_themes WHERE room=?').get(room)?.theme || '' });
   });
@@ -445,6 +445,14 @@ io.on('connection', (socket) => {
     app.locals.notify?.(toUserId, user.display_name, c.startsWith('::photo::') ? '📷 Photo' : c.startsWith('::voice::') ? '🎤 Voice message' : c.startsWith('::sticker::') ? 'Sticker' : c.slice(0, 80));
     bumpStat('messages_sent');
     broadcastStats();
+  });
+
+  // delete for me: hides it from this user only
+  socket.on('dm:hide', ({ id } = {}) => {
+    const m = db.prepare("SELECT id, room FROM messages WHERE id=? AND room LIKE 'dm-%'").get(+id);
+    if (!m || !m.room.split('-').slice(1).map(Number).includes(+userId)) return;
+    db.prepare('INSERT OR IGNORE INTO message_hidden (message_id, user_id) VALUES (?, ?)').run(m.id, userId);
+    toUser(userId, 'dm:refresh', { room: m.room });
   });
 
   socket.on('dm:unsend', ({ id } = {}) => {
