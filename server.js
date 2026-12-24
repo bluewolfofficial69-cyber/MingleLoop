@@ -575,7 +575,7 @@ io.on('connection', (socket) => {
   // ---- 1v1 games ----
   socket.on('game:invite', ({ toUserId, gameType }) => {
     toUserId = +toUserId;
-    const validGames = ['tictactoe', 'connect4', 'rps', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing'];
+    const validGames = ['tictactoe', 'connect4', 'rps', 'ludo', 'tap', 'bomb', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing', 'race'];
     if (!toUserId || !validGames.includes(gameType)) {
       socket.emit('game:invite-failed', { reason: 'Invalid invite' });
       return;

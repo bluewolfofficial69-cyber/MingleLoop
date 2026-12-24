@@ -21,6 +21,8 @@ function createGameRoom(roomId, type, playerA, playerB) {
     state.meta.scores = [0, 0];
   } else if (type === 'ludo') {
     state.meta.positions = [0, 0];
+  } else if (type === 'race') {
+    Object.assign(state.meta, { seed: Math.floor(Math.random() * 233280), length: 600, dist: [0, 0], lane: [1, 1], startAt: Date.now() + 3000 });
   } else if (type === 'penalty') {
     Object.assign(state.meta, { kick: 0, picks: [null, null], goals: [0, 0], last: null });
   } else if (type === 'boxing') {
@@ -54,16 +56,16 @@ function createGameRoom(roomId, type, playerA, playerB) {
 // sliding puzzle neighbours
 function near(e) { return [e - 3, e + 3, e % 3 ? e - 1 : -1, e % 3 < 2 ? e + 1 : -1].filter(x => x >= 0 && x < 9); }
 
-const COUPLE = `ছুটিতে কোথায়?|পাহাড় 🏔️|সমুদ্র 🌊
-ডেটে কী খাবে?|ফুচকা 😋|বিরিয়ানি 🍛
-ঝগড়ার পর কে আগে কথা বলবে?|আমি 🙋|তুমি 👉
-পছন্দের সময়?|বৃষ্টির বিকেল 🌧️|শীতের সকাল ☀️
-উপহার কোনটা?|চিঠি 💌|ফুল 🌹
-রাতে কী করবে?|মুভি 🎬|লম্বা গল্প 💬
-ঘুরবে কীভাবে?|রিকশা 🛺|বাইক 🏍️
-বেশি রোমান্টিক কী?|চমক 🎁|রোজ খোঁজ নেওয়া 📞
-ঘরে রান্না করবে কে?|আমি 👩‍🍳|তুমি 🍳
-পোষা প্রাণী?|বিড়াল 🐱|কুকুর 🐶`.split('\n').map(l => l.split('|'));
+const COUPLE = `ছুটিতে কোথায়?|পাহাড় |সমুদ্র 
+ডেটে কী খাবে?|ফুচকা |বিরিয়ানি 
+ঝগড়ার পর কে আগে কথা বলবে?|আমি |তুমি 
+পছন্দের সময়?|বৃষ্টির বিকেল |শীতের সকাল 
+উপহার কোনটা?|চিঠি |ফুল 
+রাতে কী করবে?|মুভি |লম্বা গল্প 
+ঘুরবে কীভাবে?|রিকশা |বাইক 
+বেশি রোমান্টিক কী?|চমক |রোজ খোঁজ নেওয়া 
+ঘরে রান্না করবে কে?|আমি |তুমি 
+পোষা প্রাণী?|বিড়াল |কুকুর `.split('\n').map(l => l.split('|'));
 
 // called by the server when a bomb's fuse runs out
 function explode(roomId, p) {
@@ -91,7 +93,7 @@ function endGame(roomId) { gameRooms.delete(roomId); }
 function makeMove(roomId, playerIdx, move) {
   const g = gameRooms.get(roomId);
   if (!g || g.ended) return { error: 'Game ended' };
-  if (!['rps', 'tap', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing'].includes(g.type) && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
+  if (!['rps', 'tap', 'bomber', 'puzzle', 'couple', 'penalty', 'boxing', 'race'].includes(g.type) && g.turn !== playerIdx) return { error: 'Not your turn' }; // RPS: both pick at once
 
   if (g.type === 'tictactoe') {
     const cell = move.cell;
@@ -211,10 +213,21 @@ function makeMove(roomId, playerIdx, move) {
     if (m.picks[0] && m.picks[1]) {
       const same = m.picks[0] === m.picks[1];
       if (same) m.match++;
-      m.last = same ? '💞 মিলে গেছে!' : '🙈 মিলল না';
+      m.last = same ? 'মিলে গেছে!' : 'মিলল না';
       m.picks = [null, null];
       if (++m.i >= m.q.length) { g.ended = true; g.winner = -1; }
     }
+    return { ok: true, state: g };
+  }
+
+  if (g.type === 'race') {
+    const m = g.meta, d = Number(move.dist);
+    if (!Number.isFinite(d) || ![0, 1, 2].includes(move.lane)) return { ok: true, state: g };
+    // no car can go faster than the top speed
+    const limit = Math.max(0, (Date.now() - m.startAt) / 1000 * 31 + 5);
+    m.dist[playerIdx] = Math.max(m.dist[playerIdx], Math.min(d, limit, m.length));
+    m.lane[playerIdx] = move.lane;
+    if (m.dist[playerIdx] >= m.length) { g.ended = true; g.winner = playerIdx; }
     return { ok: true, state: g };
   }
 
