@@ -18,6 +18,7 @@
     const x = el('button', 'modal-close', '×');
     x.onclick = () => modal.classList.add('hidden');
     card.classList.remove('ig-card');
+    window.Premium.clear(card);
     card.replaceChildren(x, ...nodes);
     modal.classList.remove('hidden');
   };
@@ -194,13 +195,14 @@
     if (!me.ok) return;
     const res = await fetch(`/api/profile/${(await me.json()).id}`);
     if (!res.ok) return;
-    const { user: u, friends, views, posts } = await res.json();
+    const { user: u, friends, views, posts, perks } = await res.json();
     myStats.replaceChildren(stat(posts.length, 'Posts'), stat(friends, 'Friends'), stat(views ?? 0, 'Views'));
     $('#profDisplayName').querySelector('.gem')?.remove();
     $('#profDisplayName').append(' ', gem());
     myCover.replaceChildren(coverBox(u), coverBtn, coverInput);
     myExtra.replaceChildren(postTabs(posts));
     myLinks.replaceChildren(details(u));
+    window.Premium.decorate(page, $('#profDisplayName'), perks, page.querySelector('#profAvatar'));
   }
   coverInput.onchange = async () => {
     const file = coverInput.files[0];
@@ -228,7 +230,7 @@
   async function profile(id) {
     const res = await fetch(`/api/profile/${id}`);
     if (!res.ok) return;
-    const { user: u, friend, friends, views, posts } = await res.json();
+    const { user: u, friend, friends, views, posts, perks } = await res.json();
 
     const top = el('div', 'ig-top'), back = el('button', 'ig-back');
     back.type = 'button'; back.setAttribute('aria-label', 'Back');
@@ -255,6 +257,7 @@
     card.classList.add('ig-card');
     card.querySelector('.modal-close').remove();
     card.scrollTop = 0;
+    window.Premium.decorate(card, bio.querySelector('h3'), perks, head.querySelector('.avatar'));
   }
 
   async function load() {

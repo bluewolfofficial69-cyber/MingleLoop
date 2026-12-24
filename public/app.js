@@ -365,6 +365,7 @@
     const el = document.createElement('div');
     el.className = 'user-row';
     const isFriend = contacts.some(c => c.id === u.id && c.isFriend);
+    queueMicrotask(() => window.Premium.tag(el.querySelector('.friend-name'), u.perks));
     el.innerHTML = `${avatarHtml(u)}
       <div class="info"><div class="friend-name">${escapeHtml(u.displayName)}</div>
       <div class="friend-status">${u.online ? '🟢' : '⚪'} @${escapeHtml(u.username)}${u.interests ? ' · ' + escapeHtml(u.interests) : ''}</div></div>
@@ -484,6 +485,7 @@
       av.style.background = friend.avatarColor;
     }
     $('#dmName').textContent = friend.displayName;
+    window.Premium.tag($('#dmName'), friend.perks);
     $('#dmStatus').textContent = statusText(friend);
     $('#dmIdentity').dataset.uid = friend.id;
     $('#dmMessages').innerHTML = '';

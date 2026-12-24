@@ -1,0 +1,29 @@
+.p-card { background: linear-gradient(180deg, var(--p1), var(--p2) 75%) !important; border: 2px solid var(--p1); border-radius: 18px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.p-badge { display: inline-block; width: 1.1em; height: 1.1em; margin-left: 5px; vertical-align: -0.18em; }
+.p-badge svg { width: 100%; height: 100%; }
+.p-chips { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.p-chips span { background: rgba(0,0,0,.45); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+.p-status { display: inline-block; background: rgba(0,0,0,.55); border-radius: 16px 16px 16px 4px; padding: 7px 12px; font-size: 13px; margin-bottom: 6px; }
+.p-frame { position: relative; overflow: visible !important; outline: 3px solid #eee; outline-offset: 3px; border-radius: 50%; }
+.p-frame img { border-radius: 50%; }
+.p-blade { outline: 4px double #eee; box-shadow: 0 0 0 9px #111, 0 0 0 11px #bbb; }
+.p-blade::after { content: "⚔️"; position: absolute; right: -10px; bottom: -8px; font-size: 20px; filter: grayscale(1); }
+.p-neon { outline-color: var(--accent-2); animation: p-glow 2s ease-in-out infinite alternate; }
+.p-sakura { outline-color: #ff9ec4; }
+.p-sakura::after { content: "🌸"; position: absolute; right: -9px; top: -9px; font-size: 22px; }
+@keyframes p-glow { from { box-shadow: 0 0 6px var(--accent-2); } to { box-shadow: 0 0 22px var(--accent-3); } }
+@media (prefers-reduced-motion: reduce) { .p-neon { animation: none; box-shadow: 0 0 14px var(--accent-2); } }
+.p-font-script { font-family: "Brush Script MT", "Segoe Script", cursive; }
+.p-font-gothic { font-family: "UnifrakturMaguntia", "Old English Text MT", fantasy; }
+.p-font-mono { font-family: ui-monospace, monospace; }
+.p-edit { border: 1px solid var(--accent); border-radius: 12px; padding: 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.p-edit[hidden], .p-owner[hidden] { display: none; }
+.p-row { display: flex; gap: 10px; }
+.p-row label { flex: 1; }
+.p-pack { display: flex; gap: 6px; }
+.p-pack button { font-size: 24px; background: none; border: 2px solid transparent; border-radius: 10px; padding: 4px; cursor: pointer; }
+.p-pack button.selected { border-color: var(--accent); }
+#editModal .modal-card { max-height: 90vh; overflow-y: auto; }
+.p-badge img, .p-badge video, .p-badge svg { display: block; width: 100% !important; height: 100% !important; object-fit: contain; }
+.p-badge { overflow: hidden; flex-shrink: 0; line-height: 1; }
+.p-pack { flex-wrap: wrap; max-height: 180px; overflow-y: auto; }
