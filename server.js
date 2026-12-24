@@ -252,8 +252,15 @@ app.get('/api/friends', requireAuth, (req, res) => {
   const friends = [...new Set([...friendIds, ...chatIds])]
     .filter(id => id && !isBlocked(me, id))
     .map(id => db.prepare('SELECT * FROM users WHERE id = ?').get(id)).filter(Boolean)
-    .map(u => ({ ...card(u), isFriend: friendIds.includes(u.id),
+    .map(u => ({ ...card(u), lastSeen: u.last_seen, isFriend: friendIds.includes(u.id),
       unread: unread.get(`dm-${Math.min(me, u.id)}-${Math.max(me, u.id)}`, u.id).n }));
+  // newest conversation first, with a preview, like other messengers
+  const last = db.prepare('SELECT content, user_id, created_at FROM messages WHERE room = ? ORDER BY id DESC LIMIT 1');
+  for (const f of friends) {
+    const m = last.get(`dm-${Math.min(me, f.id)}-${Math.max(me, f.id)}`);
+    if (m) Object.assign(f, { lastMessage: m.content.slice(0, 200), lastMine: m.user_id === me, lastAt: m.created_at });
+  }
+  friends.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
   res.json({ friends });
 });
 
@@ -315,6 +322,10 @@ app.post('/api/game/played', requireAuth, (req, res) => {
 });
 
 require('./extras')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
+
+require('./social')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
+
+require('./upgrade')({ app, db, io, requireAuth, isBlocked });
 
 // catch-all -> SPA shell
 app.get('*', (req, res, next) => {
@@ -388,6 +399,7 @@ io.on('connection', (socket) => {
     if (!withUserId || !canDm(withUserId)) return;
     const room = dmRoomName(userId, withUserId);
     markRead(room, withUserId);
+    toUser(withUserId, 'dm:seen', { by: userId });
     const messages = db.prepare('SELECT * FROM messages WHERE room = ? ORDER BY id DESC LIMIT 50').all(room).reverse();
     socket.emit('dm:history', { withUserId, messages: withReactions(messages) });
     socket.emit('theme', { withUserId, theme: db.prepare('SELECT theme FROM chat_themes WHERE room=?').get(room)?.theme || '' });
@@ -402,7 +414,10 @@ io.on('connection', (socket) => {
     toUser(userId, 'theme', { withUserId, theme });
     toUser(withUserId, 'theme', { withUserId: userId, theme });
   });
-  socket.on('dm:read', ({ withUserId }) => markRead(dmRoomName(userId, +withUserId), +withUserId));
+  socket.on('dm:read', ({ withUserId }) => {
+    markRead(dmRoomName(userId, +withUserId), +withUserId);
+    toUser(+withUserId, 'dm:seen', { by: userId });
+  });
 
   socket.on('dm:send', ({ toUserId, content }) => {
     toUserId = +toUserId;
@@ -417,8 +432,19 @@ io.on('connection', (socket) => {
     `).run(room, userId, user.username, user.avatar_color, user.avatar_url, content.slice(0, 1000));
     const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
     io.to([`u:${userId}`, `u:${toUserId}`]).emit('dm:message', msg); // exactly once
+    const c = msg.content;
+    app.locals.notify?.(toUserId, user.display_name, c.startsWith('::photo::') ? '📷 Photo' : c.startsWith('::voice::') ? '🎤 Voice message' : c.startsWith('::sticker::') ? 'Sticker' : c.slice(0, 80));
     bumpStat('messages_sent');
     broadcastStats();
+  });
+
+  socket.on('dm:unsend', ({ id } = {}) => {
+    const m = db.prepare("SELECT * FROM messages WHERE id=? AND user_id=? AND room LIKE 'dm-%'").get(+id, userId);
+    if (!m) return;
+    const file = /^::(?:photo|voice)::\/uploads\/((?:photo|voice)_\w+\.\w+)$/.exec(m.content);
+    if (file && m.content.includes(`_${userId}_`)) fs.unlink(path.join(UPLOAD_DIR, file[1]), () => {});
+    db.prepare("UPDATE messages SET content='::unsent::' WHERE id=?").run(m.id);
+    for (const uid of m.room.split('-').slice(1)) toUser(+uid, 'dm:refresh', { room: m.room });
   });
 
   socket.on('dm:typing', ({ toUserId }) => {
@@ -659,7 +685,8 @@ io.on('connection', (socket) => {
       set.delete(socket.id);
       if (set.size === 0) {
         onlineUsers.delete(userId);
-        io.emit('presence:update', { userId, online: false });
+        db.prepare("UPDATE users SET last_seen = strftime('%s','now') WHERE id = ?").run(userId);
+        io.emit('presence:update', { userId, online: false, lastSeen: Math.floor(Date.now() / 1000) });
         for (const [roomId, g] of gamesOf(userId)) {
           endGame(roomId);
           g.players.filter(p => p !== userId).forEach(p => toUser(p, 'game:partner-left', { roomId }));

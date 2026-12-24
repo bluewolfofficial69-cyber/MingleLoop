@@ -201,6 +201,14 @@ module.exports = function extras({ app, db, io, requireAuth, isBlocked, UPLOAD_D
       res.json({ url: save('voice', req.user.id, { ext, data: b }) });
     }));
 
+  app.post('/api/photo', requireAuth,
+    (req, res, next) => run(memory({ fileSize: 5 * 1024 * 1024, files: 1 }).single('photo'), req, res, next),
+    wrap((req, res) => {
+      const m = req.file && prepareMedia(req.file.buffer);
+      if (!m || !Object.values(IMAGE_EXT).includes(m.ext)) return res.status(400).json({ error: 'Only images allowed' });
+      res.json({ url: save('photo', req.user.id, m) });
+    }));
+
   const importing = new Set();
   app.post('/api/stickers/telegram', requireAuth, wrap(async (req, res) => {
     const token = process.env.TELEGRAM_BOT_TOKEN;
