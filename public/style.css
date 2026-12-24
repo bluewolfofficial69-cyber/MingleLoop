@@ -1278,11 +1278,4 @@ canvas.g3{display:block;margin:8px auto;max-width:100%;border-radius:18px;backgr
 .msg-actions{flex-wrap:wrap}
 @media all{
   #mobileMenuBtn,#sidebar,#sidebarOverlay{display:none!important}
-  #tabbar{border-radius:22px 22px 0 0;border:0;border-top:2px solid transparent;
-    background:linear-gradient(#171033,#0e1424) padding-box,linear-gradient(90deg,#6bc5ff,#a855f7,#ff5fb0) border-box;
-    box-shadow:0 -10px 30px rgba(168,85,247,.28)}
-  #tabbar button{font-size:11px;font-weight:600}
-  #tabbar button i{width:42px;height:28px;display:grid;place-items:center;border-radius:14px}
-  #tabbar button.active i{color:#fff;background:linear-gradient(135deg,#a855f7,#ff5fb0);
-    border-radius:16px 16px 16px 4px;box-shadow:0 6px 16px rgba(255,95,176,.5)}
 }
