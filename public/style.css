@@ -941,3 +941,20 @@ button,.nav-item,header,.sticker-item{user-select:none;-webkit-touch-callout:non
 .install-card h3{margin:0}
 .install-card p{color:var(--text-dim);font-size:14px}
 .install-steps{color:var(--text)!important;background:rgba(168,85,247,.16);border-radius:14px;padding:10px 14px}
+
+/* social layout */
+.stats-bar,.tabbar{display:none}
+#view-friends .add-friend{margin:10px 14px 0}
+#view-friends .add-friend input{flex:1;width:auto;min-width:0;border-radius:22px;font-size:16px;padding:10px 16px}
+#view-friends .add-friend button{flex-shrink:0;width:44px;border-radius:50%}
+.media-sticker.savable{cursor:pointer}
+.sticker-btn{animation:none}
+@media (max-width:1023px){
+  .tabbar{display:flex;position:absolute;left:0;right:0;bottom:0;height:calc(60px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#100d22;border-top:1px solid var(--border);z-index:40}
+  .tabbar button{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:none;border:0;color:var(--text-mute);font-size:11px;font-weight:600;cursor:pointer}
+  .tabbar i{font-size:19px}
+  .tabbar button.active{color:#fff}.tabbar button.active i{color:var(--accent-2)}
+  .tabbar b{position:absolute;top:6px;left:calc(50% + 6px);background:#ff4f8b;color:#fff;border-radius:10px;padding:0 6px;font-size:10px}
+  .tabbar b:empty{display:none}
+  .main{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+}

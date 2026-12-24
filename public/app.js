@@ -6,7 +6,7 @@
   let currentDmFriend = null;
   let currentRandomRoom = null;
   let pendingInvite = null;
-  let liveUsers = [], contacts = [], requestCount = 0;
+  let contacts = [], requestCount = 0;
   let currentGameRoomId = null;
   let lastStickerContext = null; // { target: 'random'|'dm', toUserId?, roomId? }
 
@@ -70,7 +70,6 @@
     connectSocket();
     loadFriends();
     loadFriendRequests();
-    loadLeaderboard('reaction');
     refreshStats();
   }
 
@@ -102,17 +101,17 @@
     btn.onclick = () => {
       $$('.nav-item').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
+      $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === btn.dataset.view));
       $$('.view').forEach(v => v.classList.remove('active'));
       $(`#view-${btn.dataset.view}`).classList.add('active');
       $('#mobileTitle').textContent = btn.querySelector('span').textContent;
       closeMobileSidebar();
       if (btn.dataset.view === 'status') loadStatus();
-      if (btn.dataset.view === 'friends') socket.emit('live:get');
       if (btn.dataset.view === 'friends' && currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
-      if (btn.dataset.view === 'leaderboard') loadLeaderboard($('.lb-tab.active').dataset.game);
     };
   });
 
+  $$('.tabbar button').forEach(b => b.onclick = () => $(`.nav-item[data-view="${b.dataset.view}"]`).click());
   $('#mobileMenuBtn').onclick = () => {
     $('#sidebar').classList.add('open');
     $('#sidebarOverlay').classList.add('show');
@@ -150,11 +149,7 @@
       showRandomState('idle'); currentRandomRoom = null;
       toast('Connection lost. Reconnecting...');
     });
-    socket.on('live:update', ({ users }) => { liveUsers = users; renderLive(); });
     socket.on('friends:changed', () => { loadFriends(); loadFriendRequests(); });
-    socket.on('leaderboard:update', ({ game }) => {
-      if ($('.lb-tab.active').dataset.game === game) loadLeaderboard(game);
-    });
     socket.on('reaction:update', ({ msgId, reactions }) => {
       $$(`.msg-reactions[data-msg-id="${msgId}"]`).forEach(box => paintReactions(box, reactions));
     });
@@ -236,7 +231,6 @@
     });
     socket.on('random:cancelled', () => showRandomState('idle'));
     socket.on('random:reported', () => toast('Reported. Thanks!'));
-    socket.on('random:blocked', () => toast('Blocked. You won\'t see them again.'));
 
     // ---- 1v1 ----
     socket.on('game:invite-sent', () => toast('Invite sent'));
@@ -296,12 +290,6 @@
     const reason = prompt('Reason for report?') || 'inappropriate';
     socket.emit('random:report', { roomId: currentRandomRoom, reason });
   };
-  $('#blockRandomBtn').onclick = () => {
-    if (!currentRandomRoom) return;
-    if (confirm('Block this user?')) {
-      socket.emit('random:block', { roomId: currentRandomRoom });
-    }
-  };
   $('#randomForm').onsubmit = (e) => {
     e.preventDefault();
     const inp = $('#randomInput');
@@ -356,17 +344,6 @@
     if (add) add.onclick = () => addFriend(u.username);
     return el;
   }
-  function renderLive() {
-    const list = $('#liveList'); list.innerHTML = '';
-    if (!liveUsers.length) list.innerHTML = '<p class="empty">No one else is online right now</p>';
-    liveUsers.forEach(u => {
-      const el = document.createElement('button');
-      el.className = 'bubble';
-      el.innerHTML = `${avatarHtml(u)}<small>${escapeHtml(u.displayName)}</small>`;
-      el.onclick = () => startChat(u);
-      list.appendChild(el);
-    });
-  }
   function showPane(p) {
     $$('.seg-btn').forEach(x => x.classList.toggle('active', x.dataset.pane === p));
     $('#view-friends').classList.toggle('gaming', p === 'games');
@@ -374,10 +351,6 @@
   }
   $$('.seg-btn').forEach(x => x.onclick = () => showPane(x.dataset.pane));
   $('#playGamesBtn').onclick = () => showPane('games');
-  $('#surpriseBtn').onclick = () => {
-    if (!liveUsers.length) return toast('Nobody else is online yet');
-    startChat(liveUsers[Math.floor(Math.random() * liveUsers.length)]);
-  };
   function startChat(u) {
     $('.nav-item[data-view="friends"]').click();
     $('#addFriendInput').value = ''; $('#searchResults').innerHTML = '';
@@ -390,9 +363,11 @@
     const q = $('#addFriendInput').value.trim();
     const box = $('#searchResults');
     if (!q || !socket) { box.innerHTML = ''; return; }
+    showPane('chats');
+    if (!socket.connected) box.innerHTML = '<p class="empty">Reconnecting...</p>';
     socket.emit('users:search', { q }, (users) => {
       if (q !== $('#addFriendInput').value.trim()) return;
-      box.innerHTML = users.length ? '' : '<p class="empty">No user found</p>';
+      box.innerHTML = users.length ? '' : '<p class="empty">No user with that username</p>';
       users.forEach(u => box.appendChild(userRow(u)));
     });
   }
@@ -412,7 +387,7 @@
     if (!res.ok) return;
     contacts = (await res.json()).friends;
     const list = $('#friendsList'); list.innerHTML = '';
-    if (!contacts.length) list.innerHTML = '<p class="empty">No chats yet. Find a username above or tap someone online.</p>';
+    if (!contacts.length) list.innerHTML = '<p class="empty">No chats yet. Find a username above </p>';
     contacts.forEach(f => {
       const el = document.createElement('div');
       el.className = 'friend-item' + (currentDmFriend && currentDmFriend.id === f.id ? ' active' : '');
@@ -425,21 +400,13 @@
       list.appendChild(el);
     });
     updateBadge();
-    renderLive();
   }
   function updateBadge() {
     const n = requestCount + contacts.reduce((sum, c) => sum + c.unread, 0);
     $('#friendReqBadge').textContent = n || '';
     $('#friendReqBadge').classList.toggle('show', n > 0);
+    $('#tabBadge').textContent = n || '';
   }
-  $('#dmBlockBtn').onclick = () => {
-    if (!currentDmFriend || !confirm(`Block ${currentDmFriend.displayName}?`)) return;
-    socket.emit('user:block', { targetId: currentDmFriend.id });
-    currentDmFriend = null;
-    $('#dmChat').classList.add('hidden'); $('#dmEmpty').classList.remove('hidden');
-    $('.dm-pane').classList.remove('mobile-active');
-  };
-
   async function loadFriendRequests() {
     const res = await fetch('/api/friends/requests');
     if (!res.ok) return;
@@ -554,9 +521,27 @@
     } else { el.src = url; el.alt = 'sticker'; }
     return el;
   }
+  async function savePack(url) {
+    if (!confirm('Save this sticker pack to My packs?')) return;
+    try {
+      const res = await fetch('/api/stickers/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url })
+      });
+      const data = await res.json();
+      toast(res.ok ? `Saved ${data.added} from ${data.pack}` : data.error);
+    } catch { toast('Could not save'); }
+  }
   // media messages are filled in after the bubble is in the DOM
   function hydrateMedia(root) {
-    root.querySelectorAll('[data-media]').forEach(slot => slot.replaceWith(mediaEl(slot.dataset.media)));
+    root.querySelectorAll('[data-media]').forEach(slot => {
+      const url = slot.dataset.media, el = mediaEl(url);
+      if (url.startsWith('/uploads/')) {
+        el.classList.add('savable');
+        el.title = 'Tap to save this sticker pack';
+        el.onclick = () => savePack(url);
+      }
+      slot.replaceWith(el);
+    });
   }
   function stickerHtml(content) {
     const url = content.replace('::sticker::', '');
@@ -904,40 +889,6 @@
     toast('Profile updated!');
   };
 
-  // ========== LEADERBOARD ==========
-  $$('.lb-tab').forEach(tab => {
-    tab.onclick = () => {
-      $$('.lb-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      loadLeaderboard(tab.dataset.game);
-    };
-  });
-  async function loadLeaderboard(game) {
-    const res = await fetch(`/api/leaderboard/${game}`);
-    const data = await res.json();
-    const list = $('#leaderboardList'); list.innerHTML = '';
-    if (!data.leaderboard.length) {
-      list.innerHTML = '<p style="color:var(--text-mute);text-align:center;padding:40px;">No scores yet. Be the first!</p>';
-      return;
-    }
-    data.leaderboard.forEach((r, i) => {
-      const el = document.createElement('div');
-      el.className = 'lb-item';
-      const av = r.avatar_url
-        ? `<div class="avatar small" style="background:${r.avatar_color}"><img src="${r.avatar_url}"/></div>`
-        : `<div class="avatar small" style="background:${r.avatar_color}">${r.display_name[0].toUpperCase()}</div>`;
-      el.innerHTML = `
-        <div class="lb-rank">#${i + 1}</div>
-        ${av}
-        <div>
-          <div class="friend-name">${escapeHtml(r.display_name)}</div>
-          <div class="friend-status">@${escapeHtml(r.username)}</div>
-        </div>
-        <div class="lb-score">${r.best}</div>`;
-      list.appendChild(el);
-    });
-  }
-
   // ========== SOLO GAMES ==========
   $$('.play-btn').forEach(b => b.onclick = () => openSoloGame(b.dataset.game));
   $('#gameClose').onclick = () => {
@@ -961,13 +912,6 @@
     if (name === 'guess') startGuess(c);
     if (name === 'typing') startTyping(c);
   }
-  async function submitScore(game, score) {
-    await fetch('/api/game/score', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game, score })
-    });
-  }
-
   function startReaction(c) {
     c.innerHTML = `
       <div class="game-wrap">
@@ -1000,7 +944,6 @@
         state = 'idle'; scoreEl.textContent = `${ms} ms`;
         btn.textContent = 'Play again';
         btn.style.background = '';
-        submitScore('reaction', Math.max(0, 1000 - ms));
       }
     };
   }
@@ -1030,7 +973,6 @@
             flipped = []; matched++;
             if (matched === emojis.length) setTimeout(() => {
               toast(`🎉 Solved in ${moves} moves!`);
-              submitScore('memory', Math.max(0, 200 - moves * 5));
             }, 300);
           } else {
             lock = true;
@@ -1067,7 +1009,6 @@
       attempts++; $('#guessAtt').textContent = attempts;
       if (v === secret) {
         $('#guessHint').textContent = `🎉 Correct! (${attempts} tries)`;
-        submitScore('guess', Math.max(0, 100 - attempts * 5));
         $('#guessBtn').disabled = true;
       } else if (v < secret) $('#guessHint').textContent = '⬆️ Higher';
       else $('#guessHint').textContent = '⬇️ Lower';
@@ -1100,7 +1041,6 @@
         const wpm = Math.round((phrase.split(' ').length / elapsed) * 60);
         $('#typeWpm').textContent = wpm;
         input.disabled = true;
-        submitScore('typing', wpm);
         toast(`🎉 ${wpm} WPM!`);
       }
     };
