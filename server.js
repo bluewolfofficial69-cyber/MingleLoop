@@ -91,6 +91,7 @@ function publicUser(row) {
     interests: row.interests,
     gender: row.gender,
     isAdmin: !!row.is_admin,
+    perks: premium.perks(row.id),
     banned: !!row.banned,
     createdAt: row.created_at
   };
@@ -130,7 +131,7 @@ const toUser = (id, event, data) => io.to(`u:${id}`).emit(event, data);
 const isBlocked = () => false; // blocking is turned off
 const card = u => ({
   id: u.id, username: u.username, displayName: u.display_name, avatarColor: u.avatar_color,
-  avatarUrl: u.avatar_url, interests: u.interests, online: isOnline(u.id)
+  avatarUrl: u.avatar_url, perks: premium.perks(u.id), interests: u.interests, online: isOnline(u.id)
 });
 const findUser = name => {
   const n = String(name || '').trim().replace(/^@/, '');
@@ -142,6 +143,7 @@ function withReactions(messages) {
   return messages.map(m => ({ ...m, reactions: q.all(m.id) }));
 }
 
+const premium = require('./premium')(db);
 const pendingGameInvites = new Map(); // shared by all sockets
 
 // ---------- auth routes ----------
@@ -334,6 +336,8 @@ require('./extras')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
 
 require('./social')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
 
+app.locals.perks = premium.perks;
+premium.routes(app, requireAuth, UPLOAD_DIR, require('./extras').prepareMedia);
 require('./upgrade')({ app, db, io, requireAuth, isBlocked });
 
 // catch-all -> SPA shell
