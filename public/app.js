@@ -311,7 +311,8 @@
       ? `<div class="msg-avatar" style="background:${msg.avatarColor}"><img src="${msg.avatarUrl}"/></div>`
       : `<div class="msg-avatar" style="background:${msg.avatarColor}">${msg.displayName[0].toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
-    const body = isSticker
+    const voice = /^::voice::(\/uploads\/voice_\w+\.(webm|ogg|m4a))$/.exec(msg.content);
+    const body = voice ? `<div class="msg-content">🎤<audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
       ? stickerHtml(msg.content)
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
@@ -485,7 +486,8 @@
       ? `<div class="msg-avatar" style="background:${msg.avatar_color}"><img src="${msg.avatar_url}"/></div>`
       : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
-    const body = isSticker
+    const voice = /^::voice::(\/uploads\/voice_\w+\.(webm|ogg|m4a))$/.exec(msg.content);
+    const body = voice ? `<div class="msg-content">🎤<audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
       ? stickerHtml(msg.content)
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
@@ -570,6 +572,9 @@
     renderStickerGrid();
     $('#stickerModal').classList.remove('hidden');
   }
+  function recentStickers() {
+    try { return JSON.parse(localStorage.getItem('recentStickers')) || []; } catch { return []; }
+  }
   function renderStickerGrid() {
     const grid = $('#stickerGrid');
     grid.innerHTML = '';
@@ -578,6 +583,17 @@
     grid.classList.toggle('media', custom || currentStickerCat === 'animated');
     if (currentStickerCat === 'animated') return ANIMATED.forEach(url => grid.appendChild(mediaItem(url)));
     if (custom) return renderPacks(grid, currentStickerCat);
+    if (currentStickerCat === 'recent') {
+      const items = recentStickers();
+      if (!items.length) grid.innerHTML = '<p class="empty grid-wide">No recent stickers yet.</p>';
+      return items.forEach(v => {
+        if (v.startsWith('/')) return grid.appendChild(mediaItem(v));
+        const el = document.createElement('div');
+        el.className = 'sticker-item'; el.textContent = v.split('|').join(' ');
+        el.onclick = () => sendSticker(v);
+        grid.appendChild(el);
+      });
+    }
     let list = [];
     if (currentStickerCat === 'all') {
       Object.entries(STICKERS).forEach(([k, arr]) => { if (k !== 'adult') list.push(...arr); });
@@ -623,7 +639,14 @@
     all.forEach(s => {
       if (s.pack !== pack) {
         pack = s.pack;
-        const h = document.createElement('h4'); h.className = 'grid-wide'; h.textContent = pack; grid.appendChild(h);
+        const h = document.createElement('h4'); h.className = 'grid-wide'; h.textContent = `${pack} ✏️`; grid.appendChild(h);
+        const from = pack;
+        h.onclick = async () => {
+          const to = prompt('Pack name', from)?.trim();
+          if (!to) return;
+          await fetch('/api/stickers/pack', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to }) });
+          renderStickerGrid();
+        };
       }
       grid.appendChild(mediaItem(s.url, s.id));
     });
@@ -644,12 +667,65 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link })
     }, $('#tgImport'));
   };
-  $('#packFiles').onchange = (e) => {
-    const fd = new FormData();
-    fd.append('pack', $('#packName').value);
-    [...e.target.files].slice(0, 30).forEach(f => fd.append('files', f));
+  // draw the person's own text on still pictures before upload
+  async function withText(file, text) {
+    if (!text || !/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
+    const img = await createImageBitmap(file);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 512;
+    const x = cv.getContext('2d'), k = 512 / Math.max(img.width, img.height);
+    x.drawImage(img, (512 - img.width * k) / 2, (512 - img.height * k) / 2, img.width * k, img.height * k);
+    x.font = 'bold 60px sans-serif'; x.textAlign = 'center'; x.lineWidth = 10; x.lineJoin = 'round';
+    x.strokeStyle = '#000'; x.fillStyle = '#fff';
+    x.strokeText(text, 256, 485, 490); x.fillText(text, 256, 485, 490);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    return new File([blob], 'sticker.png', { type: 'image/png' });
+  }
+  $('#packFiles').onchange = async (e) => {
+    const files = [...e.target.files], text = $('#stickerText').value.trim();
     e.target.value = '';
-    packRequest('/api/stickers', { method: 'POST', body: fd }, $('#tgImport'));
+    for (let i = 0; i < files.length; i += 30) {
+      const fd = new FormData();
+      fd.append('pack', $('#packName').value);
+      for (const f of files.slice(i, i + 30)) fd.append('files', await withText(f, text).catch(() => f));
+      await packRequest('/api/stickers', { method: 'POST', body: fd }, $('#tgImport'));
+    }
+  };
+
+  // ========== VOICE MESSAGES ==========
+  let recorder = null;
+  async function toggleVoice(button, send) {
+    if (recorder) return recorder.stop();
+    recorder = { stop() {} }; // blocks double taps while permission is asked
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+      const chunks = [];
+      const limit = setTimeout(() => rec.state === 'recording' && rec.stop(), 60000);
+      rec.ondataavailable = e => chunks.push(e.data);
+      rec.onstop = async () => {
+        clearTimeout(limit); stream.getTracks().forEach(t => t.stop());
+        button.classList.remove('recording'); recorder = null;
+        const fd = new FormData();
+        fd.append('voice', new Blob(chunks, { type: rec.mimeType }), 'voice');
+        try {
+          const res = await fetch('/api/voice', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok) return toast(data.error || 'Voice message failed');
+          send(`::voice::${data.url}`);
+        } catch { toast('Voice message failed'); }
+      };
+      rec.start(); button.classList.add('recording'); toast('Recording… tap again to send');
+    } catch { recorder = null; toast('Microphone is not available'); }
+  }
+  $('#dmVoiceBtn').onclick = e => {
+    const friend = currentDmFriend; // stays with this chat even if another is opened
+    if (friend) toggleVoice(e.currentTarget, content => socket.emit('dm:send', { toUserId: friend.id, content }));
+  };
+  $('#randomVoiceBtn').onclick = e => {
+    const roomId = currentRandomRoom;
+    if (!roomId) return toast('Start a chat first');
+    toggleVoice(e.currentTarget, content => socket.emit('random:message', { roomId, content }));
   };
 
   // ========== STATUS FEED ==========
@@ -724,6 +800,7 @@
   function sendSticker(emoji) {
     if (!lastStickerContext) return;
     const payload = `::sticker::${emoji}`;
+    localStorage.setItem('recentStickers', JSON.stringify([emoji, ...recentStickers().filter(x => x !== emoji)].slice(0, 30)));
     if (lastStickerContext.target === 'random') {
       socket.emit('random:message', { roomId: lastStickerContext.roomId, content: payload });
     } else if (lastStickerContext.target === 'dm') {

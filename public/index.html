@@ -136,7 +136,7 @@
           </div>
           <div class="messages" id="randomMessages"></div>
           <form class="composer" id="randomForm">
-            <button type="button" class="sticker-btn" id="randomStickerBtn" title="Stickers"><i class="fas fa-face-smile"></i></button>
+            <button type="button" class="sticker-btn" id="randomStickerBtn" title="Stickers"><i class="fas fa-face-smile"></i></button><button type="button" class="sticker-btn" id="randomVoiceBtn" title="Voice message"><i class="fas fa-microphone"></i></button>
             <input type="text" id="randomInput" placeholder="Say something..." autocomplete="off" />
             <button type="submit"><i class="fas fa-paper-plane"></i></button>
           </form>
@@ -259,7 +259,7 @@
             </div>
             <div class="messages" id="dmMessages"></div>
             <form class="composer" id="dmForm">
-              <button type="button" class="sticker-btn" id="dmStickerBtn" title="Stickers"><i class="fas fa-face-smile"></i></button>
+              <button type="button" class="sticker-btn" id="dmStickerBtn" title="Stickers"><i class="fas fa-face-smile"></i></button><button type="button" class="sticker-btn" id="dmVoiceBtn" title="Voice message"><i class="fas fa-microphone"></i></button>
               <input type="text" id="dmInput" placeholder="Type a message..." autocomplete="off" />
               <button type="submit"><i class="fas fa-paper-plane"></i></button>
             </form>
@@ -374,6 +374,7 @@
     <h3><i class="fas fa-face-smile"></i> Stickers</h3>
     <div class="sticker-cats" id="stickerCats">
       <button class="sticker-cat active" data-cat="all"><i class="fas fa-border-all"></i> All</button>
+      <button class="sticker-cat" data-cat="recent"><i class="fas fa-clock-rotate-left"></i> Recent</button>
       <button class="sticker-cat" data-cat="animated"><i class="fas fa-wand-magic-sparkles"></i> Animated</button>
       <button class="sticker-cat" data-cat="mine"><i class="fas fa-box-open"></i> My packs</button>
       <button class="sticker-cat" data-cat="gifs"><i class="fas fa-film"></i> GIFs</button>
@@ -386,6 +387,7 @@
     </div>
     <div class="pack-tools hidden" id="packTools">
       <div class="pack-row"><input id="tgLink" placeholder="t.me/addstickers/PackName" /><button type="button" class="btn-primary" id="tgImport">Import</button></div>
+      <div class="pack-row"><input id="stickerText" placeholder="Text on sticker (optional)" maxlength="24" /></div>
       <div class="pack-row"><input id="packName" placeholder="Pack name" maxlength="40" /><label class="upload-btn"><i class="fas fa-plus"></i> Add files<input type="file" id="packFiles" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.webm,.tgs" hidden /></label></div>
     </div>
     <div class="sticker-grid" id="stickerGrid"></div>
