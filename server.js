@@ -123,9 +123,7 @@ function statsPayload() {
 function broadcastStats() { io.emit('stats:update', statsPayload()); }
 
 const toUser = (id, event, data) => io.to(`u:${id}`).emit(event, data);
-const isBlocked = (a, b) => !!db.prepare(
-  'SELECT 1 FROM blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?)'
-).get(a, b, b, a);
+const isBlocked = () => false; // blocking is turned off
 const card = u => ({
   id: u.id, username: u.username, displayName: u.display_name, avatarColor: u.avatar_color,
   avatarUrl: u.avatar_url, interests: u.interests, online: isOnline(u.id)
@@ -134,20 +132,6 @@ const findUser = name => {
   const n = String(name || '').trim().replace(/^@/, '');
   return db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE ORDER BY username = ? DESC').get(n, n);
 };
-
-let liveTimer = null;
-function broadcastLive() {
-  if (liveTimer) return;
-  liveTimer = setTimeout(() => {
-    liveTimer = null;
-    const users = [...onlineUsers.keys()]
-      .map(id => db.prepare('SELECT * FROM users WHERE id = ? AND banned = 0').get(id))
-      .filter(Boolean).map(card);
-    for (const id of onlineUsers.keys()) {
-      toUser(id, 'live:update', { users: users.filter(u => u.id !== id && !isBlocked(id, u.id)) });
-    }
-  }, 300);
-}
 
 function withReactions(messages) {
   const q = db.prepare('SELECT emoji, COUNT(*) AS n FROM reactions WHERE message_id = ? GROUP BY emoji');
@@ -235,7 +219,6 @@ app.patch('/api/me', requireAuth, (req, res) => {
       avatar_color = COALESCE(?, avatar_color)
     WHERE id = ?
   `).run(displayName || null, bio ?? null, interests ?? null, gender || null, /^#[0-9a-f]{6}$/i.test(avatarColor) ? avatarColor : null, req.user.id);
-  broadcastLive();
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   res.json({ user: publicUser(user) });
 });
@@ -324,33 +307,6 @@ app.post('/api/friends/respond', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- leaderboard ----------
-const VALID_GAMES = ['reaction', 'memory', 'guess', 'typing'];
-app.get('/api/leaderboard/:game', (req, res) => {
-  const game = req.params.game;
-  const live = ['rps', 'tictactoe', 'connect4', 'ludo'].includes(game);
-  if (!live && !VALID_GAMES.includes(game)) return res.status(400).json({ error: 'Invalid game' });
-  const rows = db.prepare(`
-    SELECT u.username, u.display_name, u.avatar_color, u.avatar_url, ${live ? 'SUM' : 'MAX'}(g.score) AS best
-    FROM game_scores g JOIN users u ON u.id = g.user_id
-    WHERE g.game = ?
-    GROUP BY g.user_id
-    ORDER BY best DESC
-    LIMIT 20
-  `).all(game);
-  res.json({ leaderboard: rows });
-});
-
-app.post('/api/game/score', requireAuth, (req, res) => {
-  const { game, score } = req.body || {};
-  if (!VALID_GAMES.includes(game) || !Number.isFinite(score) || score < 0 || score > 1000) {
-    return res.status(400).json({ error: 'Invalid score submission' });
-  }
-  db.prepare('INSERT INTO game_scores (user_id, game, score) VALUES (?, ?, ?)').run(req.user.id, game, score);
-  io.emit('leaderboard:update', { game });
-  res.json({ ok: true });
-});
-
 app.post('/api/game/played', requireAuth, (req, res) => {
   bumpStat('games_played');
   broadcastStats();
@@ -400,7 +356,6 @@ io.on('connection', (socket) => {
     io.emit('presence:update', { userId, online: true });
   }
   broadcastStats();
-  broadcastLive();
 
   // ---- direct messages ----
   function dmRoomName(a, b) { return `dm-${Math.min(a, b)}-${Math.max(a, b)}`; }
@@ -419,17 +374,13 @@ io.on('connection', (socket) => {
   const markRead = (room, other) => db.prepare(
     "UPDATE messages SET read_at = strftime('%s','now') WHERE room = ? AND user_id = ? AND read_at IS NULL").run(room, other);
 
+  // people are only discoverable by their exact username
   socket.on('users:search', ({ q }, ack) => {
-    const term = String(q || '').trim().replace(/^@/, '').slice(0, 30).replace(/[\\%_]/g, '\\$&');
-    if (!term) return ack([]);
-    const rows = db.prepare(`
-      SELECT * FROM users WHERE banned = 0 AND id != ?
-        AND (username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
-      ORDER BY username LIKE ? ESCAPE '\\' DESC, username LIMIT 20
-    `).all(userId, `%${term}%`, `%${term}%`, `${term}%`);
-    ack(rows.filter(u => !isBlocked(userId, u.id)).map(card));
+    const name = String(q || '').trim().replace(/^@/, '');
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(name)) return ack([]);
+    const u = findUser(name);
+    ack(u && !u.banned && u.id !== userId ? [card(u)] : []);
   });
-  socket.on('live:get', () => broadcastLive());
 
   socket.on('dm:history', ({ withUserId }) => {
     withUserId = +withUserId;
@@ -460,14 +411,6 @@ io.on('connection', (socket) => {
 
   socket.on('dm:typing', ({ toUserId }) => {
     if (canDm(+toUserId)) toUser(+toUserId, 'dm:typing', { fromUserId: userId });
-  });
-
-  socket.on('user:block', ({ targetId }) => {
-    targetId = +targetId;
-    if (!targetId || targetId === userId) return;
-    db.prepare('INSERT OR IGNORE INTO blocks (user_id, blocked_user_id) VALUES (?, ?)').run(userId, targetId);
-    toUser(userId, 'friends:changed'); toUser(targetId, 'friends:changed');
-    broadcastLive();
   });
 
   // ---- reactions (toggle, shared by everyone in the chat) ----
@@ -575,18 +518,6 @@ io.on('connection', (socket) => {
     socket.emit('random:reported');
   });
 
-  socket.on('random:block', ({ roomId }) => {
-    const room = getRoom(roomId);
-    if (!room) return;
-    const other = room.a.socketId === socket.id ? room.b : room.a;
-    try {
-      db.prepare('INSERT OR IGNORE INTO blocks (user_id, blocked_user_id) VALUES (?, ?)')
-        .run(userId, other.userId);
-    } catch (e) { /* ignore */ }
-    socket.emit('random:blocked');
-    leaveRandomRoom(roomId);
-  });
-
   // ---- 1v1 games ----
   socket.on('game:invite', ({ toUserId, gameType }) => {
     toUserId = +toUserId;
@@ -665,7 +596,6 @@ io.on('connection', (socket) => {
     if (g.ended) {
       if (g.winner >= 0) {
         db.prepare('INSERT INTO game_scores (user_id, game, score) VALUES (?, ?, 1)').run(playerIds[g.winner], g.type);
-        io.emit('leaderboard:update', { game: g.type });
       }
       bumpStat('games_played');
       broadcastStats();
@@ -717,7 +647,6 @@ io.on('connection', (socket) => {
       }
     }
     broadcastStats();
-    broadcastLive();
   });
 });
 

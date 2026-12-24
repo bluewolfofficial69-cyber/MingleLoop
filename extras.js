@@ -155,6 +155,27 @@ module.exports = function extras({ app, db, io, requireAuth, isBlocked, UPLOAD_D
       res.json({ added });
     }));
 
+  // copy a sticker (and its whole pack) that was sent in chat into my packs
+  app.post('/api/stickers/save', requireAuth, wrap((req, res) => {
+    const me = req.user.id;
+    const src = db.prepare('SELECT * FROM stickers WHERE url=? ORDER BY user_id=? DESC LIMIT 1')
+      .get(String((req.body || {}).url || ''), me);
+    if (!src) return res.status(404).json({ error: 'This sticker is no longer available' });
+    if (src.user_id === me) return res.status(400).json({ error: 'Already in your packs' });
+    const has = db.prepare('SELECT 1 FROM stickers WHERE user_id=? AND url=?');
+    const insert = db.prepare('INSERT INTO stickers (user_id, pack, url) VALUES (?,?,?)');
+    const all = db.prepare('SELECT url FROM stickers WHERE user_id=? AND pack=? ORDER BY id').all(src.user_id, src.pack);
+    let added = 0;
+    for (const { url } of all) {
+      if (count(me) >= MAX_STICKERS) break;
+      if (has.get(me, url)) continue;
+      insert.run(me, src.pack, url);
+      added++;
+    }
+    if (!added) return res.status(400).json({ error: count(me) >= MAX_STICKERS ? 'Your sticker limit is full' : 'Already in your packs' });
+    res.json({ added, pack: src.pack });
+  }));
+
   app.delete('/api/stickers/:id', requireAuth, wrap((req, res) => {
     const s = db.prepare('SELECT * FROM stickers WHERE id=? AND user_id=?').get(+req.params.id, req.user.id);
     if (!s) return res.status(404).json({ error: 'Not found' });
