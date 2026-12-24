@@ -67,8 +67,9 @@
   const inviteRules = document.createElement('ol');
   inviteRules.className = 'invite-rules';
   text.after(inviteRules);
+  // watch only the message: watching the whole popup would see our own list and loop forever
   new MutationObserver(() => {
     const rule = Object.values(RULES).find(r => text.textContent.endsWith(r[0]));
     inviteRules.replaceChildren(...(rule ? list(rule.slice(1)) : []));
-  }).observe(invite, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  }).observe(text, { subtree: true, childList: true, characterData: true });
 })();
