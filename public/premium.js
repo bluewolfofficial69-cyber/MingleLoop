@@ -1,3 +1,26 @@
+// Video profile pictures: wherever an avatar <img> points at a video, show a muted looping video.
+(() => {
+  const seen = new IntersectionObserver(list => list.forEach(({ target: v, isIntersecting }) => {
+    if (isIntersecting) {
+      if (!v.getAttribute('src')) v.src = v.dataset.src;
+      v.play().catch(() => {});
+    } else if (v.getAttribute('src')) { v.pause(); v.removeAttribute('src'); v.load(); }
+  }));
+  const swap = img => {
+    const src = img.getAttribute('src') || '';
+    if (!/^\/uploads\/avatar_[\w-]+\.(mp4|webm)$/.test(src)) return;
+    const v = document.createElement('video');
+    Object.assign(v, { loop: true, muted: true, playsInline: true, className: `${img.className} av-video` });
+    v.dataset.src = src;
+    img.replaceWith(v);
+    seen.observe(v);
+  };
+  const scan = n => { if (n.matches?.('img')) swap(n); else n.querySelectorAll?.('img').forEach(swap); };
+  new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(scan)))
+    .observe(document.body, { childList: true, subtree: true });
+  scan(document.body);
+})();
+
 // Premium profile: theme, avatar frame, name style, status bubble and badges. All art is original.
 window.Premium = (() => {
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };

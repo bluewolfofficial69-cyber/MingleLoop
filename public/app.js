@@ -1132,9 +1132,11 @@
     const file = e.target.files[0];
     if (!file) return;
     const preview = $('#editAvatarPreview');
-    const reader = new FileReader();
-    reader.onload = (ev) => { preview.innerHTML = `<img src="${ev.target.result}"/>`; };
-    reader.readAsDataURL(file);
+    const video = file.type.startsWith('video/');
+    const m = document.createElement(video ? 'video' : 'img');
+    if (video) Object.assign(m, { autoplay: true, loop: true, muted: true, playsInline: true, className: 'av-video' });
+    m.src = URL.createObjectURL(file);
+    preview.replaceChildren(m);
   };
   $('#editForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -1156,10 +1158,14 @@
     const fileInput = $('#avatarFileInput');
     if (fileInput.files && fileInput.files[0]) {
       const fd = new FormData();
+      fd.append('t', $('#avFrame')?.value || 0);
       fd.append('avatar', fileInput.files[0]);
       const avRes = await fetch('/api/me/avatar', { method: 'POST', body: fd });
       const avData = await avRes.json();
       if (avRes.ok) me = avData.user;
+      else toast(avData.error || 'Photo/video upload failed');
+      fileInput.value = '';
+      if (!avRes.ok) return;
     }
     updateProfileUI();
     $('#editModal').classList.add('hidden');

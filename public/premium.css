@@ -72,5 +72,18 @@ h3 .p-badges .p-badge > img, h3 .p-badges .p-badge > video, .friend-name .p-badg
 
 /* top-right profile picture: a plain circle, no coloured square */
 #mobileAvatar#mobileAvatar { border-radius: 50% !important; border: 2px solid #fff !important; box-shadow: none !important; outline: 0 !important; overflow: hidden; }
-#mobileAvatar#mobileAvatar:has(img) { background: transparent !important; padding: 0 !important; }
-#mobileAvatar#mobileAvatar img { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 50%; }
+#mobileAvatar#mobileAvatar:has(img, video) { background: transparent !important; padding: 0 !important; }
+#mobileAvatar#mobileAvatar img, #mobileAvatar#mobileAvatar video { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 50%; }
+
+video.av-video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+
+/* profile pictures and videos: no borders or rings, like Telegram */
+.avatar, .avatar-big, .msg-avatar, #profAvatar#profAvatar, #mobileAvatar#mobileAvatar, .profile-big-avatar.profile-big-avatar, .profile-cover-avatar.profile-cover-avatar, .p-frame.p-frame, #view-profile .profile-view > .profile-big-avatar { border: 0 !important; box-shadow: none !important; outline: 0 !important; }
+.ig-ring { background: none !important; padding: 0 !important; box-shadow: none !important; }
+video.av-video { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.avatar, .msg-avatar, .avatar-big, #profAvatar { overflow: hidden; }
+.av-full { position: fixed; inset: 0; z-index: 9999; background: #000; display: flex; align-items: center; justify-content: center; }
+.av-full > * { max-width: 100%; max-height: 90%; object-fit: contain; }
+.av-frame { display: block; margin: 8px 0; font-size: 13px; }
+.av-frame[hidden] { display: none; }
+.av-frame input { width: 100%; }
