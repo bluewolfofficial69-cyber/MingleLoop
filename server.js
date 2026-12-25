@@ -437,6 +437,9 @@ io.on('connection', (socket) => {
     const more = messages.length > size; // one extra row tells us older ones exist
     if (more) messages.pop();
     messages.reverse();
+    // old messages show each person's picture or video as it is now
+    const face = db.prepare('SELECT avatar_url, avatar_color FROM users WHERE id = ?');
+    messages.forEach(m => Object.assign(m, face.get(m.user_id)));
     socket.emit('dm:history', { withUserId, messages: withReactions(messages), more });
     socket.emit('theme', { withUserId, theme: db.prepare('SELECT theme FROM chat_themes WHERE room=?').get(room)?.theme || '' });
   });
