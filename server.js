@@ -64,13 +64,13 @@ const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, UPLOAD_DIR),
     filename: (req, file, cb) => {
-      const ext = { 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp' }[file.mimetype] || '.jpg';
+      const ext = { 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/webm': '.webm' }[file.mimetype] || '.jpg';
       cb(null, `avatar_${req.session.userId}_${Date.now()}${ext}`);
     }
   }),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (!/^image\/(png|jpe?g|gif|webp)$/.test(file.mimetype)) return cb(new Error('Only images allowed'));
+    if (!/^(image\/(png|jpe?g|gif|webp)|video\/(mp4|webm))$/.test(file.mimetype)) return cb(new Error('Use a photo, or an MP4/WEBM video'));
     cb(null, true);
   }
 });
@@ -239,7 +239,9 @@ app.post('/api/me/avatar', requireAuth, (req, res) => {
   upload.single('avatar')(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message || 'Upload failed' });
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
-    const avatarUrl = `/uploads/${req.file.filename}`;
+    // a video keeps the chosen still frame in its address
+    const t = Math.max(0, Number(req.body?.t) || 0.1);
+    const avatarUrl = `/uploads/${req.file.filename}` + (req.file.mimetype.startsWith('video/') ? `#t=${t.toFixed(2)}` : '');
     db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(avatarUrl, req.user.id);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
     res.json({ user: publicUser(user) });
