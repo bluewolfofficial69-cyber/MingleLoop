@@ -523,12 +523,7 @@
     askHistory(friend.id);
     $('.dm-pane').classList.add('mobile-active');
   }
-  const nickBtn = document.createElement('button');
-  nickBtn.type = 'button'; nickBtn.className = 'nick-btn'; nickBtn.title = 'Set nickname';
-  nickBtn.innerHTML = '<i class="fas fa-pen"></i>';
-  $('#dmName').after(nickBtn);
-  nickBtn.onclick = async e => {
-    e.stopPropagation(); // the name area also opens the profile
+  async function setNickname() {
     const friend = currentDmFriend;
     if (!friend) return;
     const name = prompt('Nickname (leave empty to remove)', friend.displayName);
@@ -543,7 +538,40 @@
       window.Premium.tag($('#dmName'), friend.perks);
     }
     loadFriends();
-  };
+  }
+  // Messenger-style "chat details" sheet: one info icon in the header opens
+  // a sheet with the friend's name, username underneath, and the nickname,
+  // game and theme actions that used to be separate header icons.
+  function chatInfoSheet() {
+    const friend = currentDmFriend;
+    if (!friend) return;
+    document.querySelector('.info-sheet')?.remove();
+    const sheet = document.createElement('div');
+    sheet.className = 'modal msg-sheet info-sheet';
+    sheet.innerHTML = `<div class="sheet-card">
+      <button type="button" class="modal-close" hidden></button>
+      <div class="info-sheet-head">
+        ${avatarHtml(friend)}
+        <div class="dm-name">${escapeHtml(friend.displayName)}</div>
+        ${friend.username ? `<div class="dm-status">@${escapeHtml(friend.username)}</div>` : ''}
+      </div>
+    </div>`;
+    const card = sheet.firstChild, close = () => sheet.remove();
+    sheet.onclick = e => { if (e.target === sheet) close(); };
+    card.querySelector('.modal-close').onclick = close;
+    const add = (label, run) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.onclick = () => { close(); run(); };
+      card.appendChild(b);
+    };
+    add(friend.realName && friend.realName !== friend.displayName ? 'Change nickname' : 'Add a nickname', setNickname);
+    add('Play a game', () => $('#dmGameBtn').click());
+    add('Chat theme', () => $('#dmThemeBtn').click());
+    add('Playful chat', () => $('#dmPlayfulBtn').click());
+    document.body.appendChild(sheet);
+  }
+  $('#dmInfoBtn').onclick = chatInfoSheet;
   $('#dmBackBtn').onclick = () => {
     $('.dm-pane').classList.remove('mobile-active');
     currentDmFriend = null;

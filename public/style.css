@@ -1376,6 +1376,10 @@ body { background: #1e1f22; }
 .sheet-react button { background: none; border: 0; font-size: 28px; cursor: pointer; }
 .msg-quote { border-left: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.2); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; opacity: .85; }
 .nick-btn { background: none; border: 0; color: var(--text-dim); cursor: pointer; padding: 2px 6px; }
+.info-sheet-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 12px 14px; text-align: center; }
+.info-sheet-head .avatar { width: 64px; height: 64px; font-size: 22px; }
+.info-sheet-head .dm-name { font-size: 17px; }
+.info-sheet-head .dm-status { font-size: 13px; }
 
 /* flat dark everywhere */
 .mobile-top, .sidebar, .tabbar { background: #1e1f22 !important; border-color: var(--border) !important; box-shadow: none !important; }
