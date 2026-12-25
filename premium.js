@@ -8,21 +8,23 @@ const crypto = require('crypto');
 
 module.exports = (db) => {
   const have = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
-  for (const col of ['theme1', 'theme2', 'frame', 'name_font', 'status_text', 'owner_badge']) {
+  for (const col of ['theme1', 'theme2', 'frame', 'name_font', 'status_text', 'owner_badge', 'row_badge']) {
     if (!have.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT DEFAULT ''`);
   }
   db.exec('CREATE TABLE IF NOT EXISTS owner_badges (url TEXT PRIMARY KEY, pack TEXT, emoji TEXT)');
   const imported = url => !!db.prepare('SELECT 1 FROM owner_badges WHERE url=?').get(url);
+  const usable = v => v === 'verified' || imported(v);
   // rank = position in sign-up order, decided by the server only
   const rank = id => db.prepare('SELECT COUNT(*) n FROM users WHERE id <= ?').get(id).n;
   const perks = id => {
     const n = rank(id);
     if (n > PREMIUM_SEATS) return { premium: false, owner: false };
-    const u = db.prepare('SELECT theme1, theme2, frame, name_font, status_text, owner_badge FROM users WHERE id=?').get(id);
+    const u = db.prepare('SELECT theme1, theme2, frame, name_font, status_text, owner_badge, row_badge FROM users WHERE id=?').get(id);
     if (!u) return { premium: false, owner: false };
     return { premium: true, owner: n === 1, theme1: u.theme1 || '#6b8aff', theme2: u.theme2 || '#0c1220',
       frame: u.frame === 'none' ? 'none' : 'white', font: u.name_font || 'default', status: u.status_text || '',
-      badge: n !== 1 ? '' : imported(u.owner_badge) ? u.owner_badge : '' };
+      badges: n !== 1 ? [] : String(u.owner_badge || '').split(',').filter(usable),
+      row: n !== 1 ? [] : String(u.row_badge || '').split(',').filter(usable) };
   };
   const ownerOnly = (req, res, next) => perks(req.user.id).owner ? next() : res.status(403).json({ error: 'Owner only' });
   const list = () => db.prepare('SELECT url, pack, emoji FROM owner_badges').all();
@@ -67,17 +69,28 @@ module.exports = (db) => {
   };
 
   const routes = (app, requireAuth, UPLOAD_DIR, prepareMedia) => {
+    // the owner's own icon, checked the same way as imported ones
+    app.post('/api/me/badges/upload', requireAuth, ownerOnly,
+      require('express').raw({ type: 'application/octet-stream', limit: '1mb' }), (req, res) => {
+        const m = Buffer.isBuffer(req.body) && prepareMedia(req.body);
+        if (!m) return res.status(400).json({ error: 'Use a PNG, JPG, GIF or WEBP under 1 MB' });
+        const file = `badge_${crypto.createHash('sha1').update(m.data).digest('hex').slice(0, 20)}${m.ext}`;
+        fs.writeFileSync(path.join(UPLOAD_DIR, file), m.data);
+        db.prepare('INSERT OR REPLACE INTO owner_badges VALUES (?,?,?)').run(`/uploads/${file}`, 'Custom', '');
+        res.json({ url: `/uploads/${file}`, badges: list() });
+      });
     app.get('/api/me/badges', requireAuth, ownerOnly, (req, res) => res.json({ badges: list() }));
     app.post('/api/me/badges/telegram', requireAuth, ownerOnly, importPack(UPLOAD_DIR, prepareMedia));
     app.post('/api/me/premium', requireAuth, (req, res) => {
     const me = req.user.id, p = perks(me), b = req.body || {};
     if (!p.premium) return res.status(403).json({ error: 'Premium is for founding members' });
     const color = (v, old) => /^#[0-9a-f]{6}$/i.test(v) ? v : old;
+    const clean = (v, old, max) => (Array.isArray(v) ? [...new Set(v)].filter(usable).slice(0, max) : old).join(',');
     const pick = (v, list, old) => list.includes(v) ? v : old;
-    db.prepare('UPDATE users SET theme1=?, theme2=?, frame=?, name_font=?, status_text=?, owner_badge=? WHERE id=?').run(
+    db.prepare('UPDATE users SET theme1=?, theme2=?, frame=?, name_font=?, status_text=?, owner_badge=?, row_badge=? WHERE id=?').run(
       color(b.theme1, p.theme1), color(b.theme2, p.theme2), pick(b.frame, FRAMES, p.frame), pick(b.font, FONTS, p.font),
       typeof b.status === 'string' ? b.status.trim().slice(0, 40) : p.status,
-      p.owner ? (imported(b.badge) ? b.badge : p.badge) : '', me);
+      p.owner ? clean(b.badges, p.badges, 3) : '', p.owner ? clean(b.row, p.row, 8) : '', me);
     res.json({ perks: perks(me) });
     });
   };

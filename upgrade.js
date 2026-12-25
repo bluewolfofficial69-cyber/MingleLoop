@@ -58,7 +58,7 @@ module.exports = ({ app, db, io, requireAuth, isBlocked }) => {
     const changed = reaction && db.prepare('UPDATE story_views SET reaction=? WHERE moment_id=? AND viewer=? AND reaction<>?')
       .run(reaction, m.id, me, reaction).changes;
     if (changed) sendDm(me, m.user_id, `${reaction} reacted to your ${m.kind}`);
-    if (reply) sendDm(me, m.user_id, `↩️ Your ${m.kind}: ${m.text.slice(0, 40) || '📷'}\n${reply}`);
+    if (reply) sendDm(me, m.user_id, `↩️ Your ${m.kind}: ${m.text.slice(0, 40) || ''}\n${reply}`);
     res.json({ ok: true });
   });
   app.get('/api/moments/:id/viewers', requireAuth, (req, res) => {
@@ -79,7 +79,7 @@ module.exports = ({ app, db, io, requireAuth, isBlocked }) => {
     const answer = String(req.body?.answer || '').trim().slice(0, 300);
     if (req.method === 'POST' && answer && !get(me)) {
       db.prepare('INSERT INTO daily_answers VALUES (?,?,?,?)').run(day, room, me, answer);
-      notify(other, user(me).display_name, get(other) ? '💞 আজকের উত্তর দেখো' : '💞 আজকের প্রশ্নের উত্তর দাও');
+      notify(other, user(me).display_name, get(other) ? 'আজকের উত্তর দেখো' : 'আজকের প্রশ্নের উত্তর দাও');
     }
     const mine = get(me);
     res.json({ question: QUESTIONS[Math.floor(Date.parse(day) / 864e5) % QUESTIONS.length],

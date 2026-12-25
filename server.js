@@ -272,7 +272,22 @@ app.get('/api/friends', requireAuth, (req, res) => {
     if (m) Object.assign(f, { lastMessage: m.content.slice(0, 200), lastMine: m.user_id === me, lastAt: m.created_at });
   }
   friends.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
+  // my own names for people; nobody else sees them
+  const nick = db.prepare('SELECT name FROM nicknames WHERE user_id = ? AND target_id = ?');
+  for (const f of friends) {
+    f.realName = f.displayName;
+    f.displayName = nick.get(me, f.id)?.name || f.displayName;
+  }
   res.json({ friends });
+});
+
+db.exec('CREATE TABLE IF NOT EXISTS nicknames (user_id INTEGER, target_id INTEGER, name TEXT, UNIQUE(user_id, target_id))');
+app.post('/api/friends/nickname', requireAuth, (req, res) => {
+  const id = Math.floor(+req.body?.id), name = String(req.body?.name || '').trim().slice(0, 30);
+  if (!(id > 0)) return res.status(400).json({ error: 'No person chosen' });
+  if (name) db.prepare('INSERT OR REPLACE INTO nicknames VALUES (?, ?, ?)').run(req.user.id, id, name);
+  else db.prepare('DELETE FROM nicknames WHERE user_id = ? AND target_id = ?').run(req.user.id, id);
+  res.json({ ok: true });
 });
 
 app.get('/api/friends/requests', requireAuth, (req, res) => {
@@ -407,14 +422,18 @@ io.on('connection', (socket) => {
     ack(u && !u.banned && u.id !== userId ? [card(u)] : []);
   });
 
-  socket.on('dm:history', ({ withUserId }) => {
+  socket.on('dm:history', ({ withUserId, limit } = {}) => {
     withUserId = +withUserId;
     if (!withUserId || !canDm(withUserId)) return;
     const room = dmRoomName(userId, withUserId);
+    const size = Math.max(50, Math.floor(+limit) || 50);
     markRead(room, withUserId);
     toUser(withUserId, 'dm:seen', { by: userId });
-    const messages = db.prepare('SELECT * FROM messages WHERE room = ? AND id NOT IN (SELECT message_id FROM message_hidden WHERE user_id = ?) ORDER BY id DESC LIMIT 50').all(room, userId).reverse();
-    socket.emit('dm:history', { withUserId, messages: withReactions(messages) });
+    const messages = db.prepare('SELECT * FROM messages WHERE room = ? AND id NOT IN (SELECT message_id FROM message_hidden WHERE user_id = ?) ORDER BY id DESC LIMIT ?').all(room, userId, size + 1);
+    const more = messages.length > size; // one extra row tells us older ones exist
+    if (more) messages.pop();
+    messages.reverse();
+    socket.emit('dm:history', { withUserId, messages: withReactions(messages), more });
     socket.emit('theme', { withUserId, theme: db.prepare('SELECT theme FROM chat_themes WHERE room=?').get(room)?.theme || '' });
   });
 
@@ -446,7 +465,7 @@ io.on('connection', (socket) => {
     const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
     io.to([`u:${userId}`, `u:${toUserId}`]).emit('dm:message', msg); // exactly once
     const c = msg.content;
-    app.locals.notify?.(toUserId, user.display_name, c.startsWith('::photo::') ? '📷 Photo' : c.startsWith('::voice::') ? '🎤 Voice message' : c.startsWith('::sticker::') ? 'Sticker' : c.slice(0, 80));
+    app.locals.notify?.(toUserId, user.display_name, c.startsWith('::photo::') ? 'Photo' : c.startsWith('::voice::') ? 'Voice message' : c.startsWith('::sticker::') ? 'Sticker' : c.slice(0, 80));
     bumpStat('messages_sent');
     broadcastStats();
   });
@@ -474,7 +493,7 @@ io.on('connection', (socket) => {
 
   // ---- reactions (toggle, shared by everyone in the chat) ----
   socket.on('react', ({ scope, msgId, emoji, roomId }) => {
-    if (!['❤️', '😂', '🔥', '👍'].includes(emoji)) return;
+    if (!['❤️', '😂', '😮', '😢', '🔥', '👍'].includes(emoji)) return;
     if (scope === 'random') {
       const room = getRoom(roomId);
       if (!room || (room.a.socketId !== socket.id && room.b.socketId !== socket.id)) return;
