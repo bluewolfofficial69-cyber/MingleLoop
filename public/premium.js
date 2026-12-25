@@ -215,6 +215,29 @@ window.Premium = (() => {
     if (res.ok) document.dispatchEvent(new Event('profile:saved'));
   });
 
+  // Tapping any badge — the single tick beside a name, or an icon in the
+  // 3x3 collection row — shows a rich, gold "Owner Badge" toast instead of
+  // whatever the badge happens to sit inside (a chat, a profile link, etc).
+  let badgeToastTimer = null;
+  function badgeToast() {
+    let t = document.querySelector('.owner-badge-toast');
+    if (!t) {
+      t = make('div', 'owner-badge-toast');
+      t.innerHTML = `<i class="fas fa-crown"></i><div><strong>Owner Badge</strong><span>Verified · Premium member</span></div><i class="fas fa-gem"></i>`;
+      document.body.append(t);
+    }
+    t.classList.remove('show'); void t.offsetWidth; // restart the animation on repeat taps
+    t.classList.add('show');
+    clearTimeout(badgeToastTimer);
+    badgeToastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.p-badge')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    badgeToast();
+  }, true);
+
   return { tag, decorate, clear };
 })();
 

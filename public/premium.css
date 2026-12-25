@@ -50,7 +50,7 @@
 .p-rowbadges { display: flex; width: fit-content; margin: 4px 0; }
 
 /* one see-through badge right after the name, like a blue tick */
-h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { display: inline-flex; flex-shrink: 0; background: none; border: 0; box-shadow: none; padding: 0; margin-left: 2px; }
+h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges, .msg-username .p-badges { display: inline-flex; flex-shrink: 0; background: none; border: 0; box-shadow: none; padding: 0; margin-left: 2px; }
 .p-badges .p-badge, .p-badges .p-badge > * { background: transparent; border: 0; box-shadow: none; }
 /* Nitro-style row: small icons close together in one dark rounded strip */
 .p-badges.p-rowbadges { display: flex; width: fit-content; max-width: 100%; gap: 6px; padding: 5px 8px; margin: 6px 0; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); }
@@ -65,10 +65,10 @@ h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { display: inline-flex;
 
 /* badge sits right beside the name, sized like the text (Facebook tick style) */
 .p-card h3 { display: block; }
-h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { margin-left: 4px; vertical-align: -0.12em; line-height: 1; }
-h3 .p-badges .p-badge, .friend-name .p-badges .p-badge, .dm-name .p-badges .p-badge { display: block; width: 1em; height: 1em; }
-h3 .p-badges .p-badge:has(> img, > video), .friend-name .p-badges .p-badge:has(> img, > video), .dm-name .p-badges .p-badge:has(> img, > video) { width: auto; }
-h3 .p-badges .p-badge > img, h3 .p-badges .p-badge > video, .friend-name .p-badges .p-badge > img, .friend-name .p-badges .p-badge > video, .dm-name .p-badges .p-badge > img, .dm-name .p-badges .p-badge > video { width: auto !important; }
+h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges, .msg-username .p-badges { margin-left: 4px; vertical-align: -0.12em; line-height: 1; }
+h3 .p-badges .p-badge, .friend-name .p-badges .p-badge, .dm-name .p-badges .p-badge, .msg-username .p-badges .p-badge { display: block; width: 1em; height: 1em; }
+h3 .p-badges .p-badge:has(> img, > video), .friend-name .p-badges .p-badge:has(> img, > video), .dm-name .p-badges .p-badge:has(> img, > video), .msg-username .p-badges .p-badge:has(> img, > video) { width: auto; }
+h3 .p-badges .p-badge > img, h3 .p-badges .p-badge > video, .friend-name .p-badges .p-badge > img, .friend-name .p-badges .p-badge > video, .dm-name .p-badges .p-badge > img, .dm-name .p-badges .p-badge > video, .msg-username .p-badges .p-badge > img, .msg-username .p-badges .p-badge > video { width: auto !important; }
 .p-badges .p-badge > .p-verified { font-size: 1em; }
 
 /* top-right profile picture: a plain circle, no coloured square */
@@ -100,6 +100,26 @@ video.av-video { width: 100%; height: 100%; object-fit: cover; border-radius: in
 .p-card .profile-info > h3 { order: 0; color: #fff; margin: 0; }
 .p-card .profile-info > #profUsername { order: 1; color: #dbdee1; margin: 0 0 4px; }
 .p-card .profile-info > .p-rowbadges { order: 2; margin: 4px 0 8px; }
+
+/* Rich gold "Owner Badge" toast, shown when any badge is tapped */
+.p-badge { cursor: pointer; }
+.owner-badge-toast {
+  position: fixed; left: 50%; top: 14px; z-index: 1200;
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; border-radius: 999px;
+  background: linear-gradient(135deg, #3a2a05, #1a1306 55%, #3a2a05);
+  border: 1px solid rgba(255, 210, 110, 0.55);
+  box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(255,215,120,.15) inset, 0 0 18px rgba(255,200,80,.25);
+  color: #ffe9b8;
+  transform: translate(-50%, -140%); opacity: 0;
+  transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s ease;
+  pointer-events: none;
+}
+.owner-badge-toast.show { transform: translate(-50%, 0); opacity: 1; }
+.owner-badge-toast i.fa-crown { color: #ffd166; font-size: 18px; filter: drop-shadow(0 0 6px rgba(255,209,102,.7)); }
+.owner-badge-toast i.fa-gem { color: #ffe9b8; font-size: 13px; opacity: .85; }
+.owner-badge-toast strong { display: block; font-size: 13.5px; font-weight: 800; letter-spacing: .3px; background: linear-gradient(90deg, #fff6df, #ffd166 60%, #fff6df); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.owner-badge-toast span { display: block; font-size: 10.5px; color: #e8c884; letter-spacing: .2px; }
 .p-card .profile-info > .bio, .p-card .ig-bio > p:not(.interests) { background: rgba(0,0,0,.45); border-radius: 12px; padding: 12px; margin: 6px 0; max-width: none; }
 #view-profile .p-card .my-stats { background: rgba(0,0,0,.35); border-radius: 12px; padding: 8px 0; }
 .p-card .ig-actions button:first-child { background: color-mix(in srgb, var(--p1) 45%, #5865f2); border-color: transparent; color: #fff; }

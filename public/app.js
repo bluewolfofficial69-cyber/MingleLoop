@@ -359,7 +359,7 @@
     el.innerHTML = `
       ${av}
       <div class="msg-bubble">
-        <div class="msg-username">${escapeHtml(msg.displayName)}</div>
+        <div class="msg-username" data-who="${msg.userId}">${escapeHtml(msg.displayName)}</div>
         ${body}
         <div class="msg-time">${formatTime(msg.createdAt)}</div>
         ${buildReactionTrigger(msg)}
