@@ -446,7 +446,9 @@
             a.style.background = m.avatar_color;
             if (m.avatar_url) { const i = el('img'); i.src = m.avatar_url; a.append(i); }
             row.append(a);
-            body.append(el('small', '', m.name));
+            const who = el('small', '', m.name);
+            who.dataset.who = m.user_id;
+            body.append(who);
           }
           const media = /^::(photo|voice)::(\/uploads\/\w+\.\w+)$/.exec(m.text);
           if (media) {

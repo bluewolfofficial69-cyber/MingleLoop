@@ -249,6 +249,8 @@
         av.style.background = partner.avatarColor;
       }
       $('#partnerName').textContent = partner.displayName;
+      $('#partnerName').dataset.who = partner.id || '';
+      window.tagWho?.($('#partnerName'));
       $('#randomMessages').innerHTML = '';
       toast(`Matched with ${partner.displayName}!`);
     });
@@ -437,7 +439,7 @@
       el.className = 'friend-item' + (currentDmFriend && currentDmFriend.id === f.id ? ' active' : '');
       el.dataset.userId = f.id;
       el.innerHTML = `${avatarHtml(f).replace(/<\/div>$/, `<span class="online-dot ${f.online ? 'online' : ''}"></span></div>`)}
-        <div><div class="friend-name">${escapeHtml(f.displayName)}</div>
+        <div><div class="friend-name" data-who="${f.id}">${escapeHtml(f.displayName)}</div>
         <div class="friend-preview">${f.lastMessage ? escapeHtml((f.lastMine ? 'You: ' : '') + preview(f.lastMessage)) + ' · ' + formatTime(f.lastAt) : 'Say hi'}</div>
         <div class="friend-status">${statusText(f)}</div></div>
         ${f.unread ? `<span class="unread">${f.unread}</span>` : ''}`;
@@ -465,7 +467,7 @@
       el.innerHTML = `
         ${miniAvatar(r)}
         <div style="flex:1">
-          <div class="friend-name">${escapeHtml(r.display_name)}</div>
+          <div class="friend-name" data-who="${r.id}">${escapeHtml(r.display_name)}</div>
           <div class="friend-status">@${escapeHtml(r.username)} wants to be friends</div>
         </div>
         <button class="btn-primary accept-btn" data-req="${r.reqId}">Accept</button>
@@ -911,14 +913,14 @@
       const el = document.createElement('article');
       el.className = 'post';
       el.innerHTML = `
-        <header>${miniAvatar(p.author)}<div data-uid="${p.author.id}"><div class="friend-name">${escapeHtml(p.author.display_name)}</div>
+        <header>${miniAvatar(p.author)}<div data-uid="${p.author.id}"><div class="friend-name" data-who="${p.author.id}">${escapeHtml(p.author.display_name)}</div>
           <div class="friend-status">${new Date(p.created_at * 1000).toLocaleString()} · <i class="fas fa-${p.audience === 'friends' ? 'user-group' : 'earth-asia'}"></i></div></div>
           ${p.mine ? '<button class="icon-btn del" title="Delete"><i class="fas fa-trash"></i></button>' : ''}</header>
         ${p.text ? `<p class="post-text">${escapeHtml(p.text)}</p>` : ''}
         ${p.image_url ? `<img class="post-img" src="${escapeHtml(p.image_url)}" alt="" loading="lazy"/>` : ''}
         <div class="post-actions"><button class="like ${p.liked ? 'on' : ''}"><i class="fas fa-heart"></i> ${p.likes}</button>
           <span><i class="fas fa-comment"></i> ${p.comments.length}</span></div>
-        ${p.comments.map(c => `<div class="comment"><b>${escapeHtml(c.author.display_name)}</b> ${escapeHtml(c.text)}</div>`).join('')}
+        ${p.comments.map(c => `<div class="comment"><b data-who="${c.author.id}">${escapeHtml(c.author.display_name)}</b> ${escapeHtml(c.text)}</div>`).join('')}
         <form class="comment-form"><input data-id="${p.id}" maxlength="300" placeholder="Write a comment..." /><button type="submit"><i class="fas fa-paper-plane"></i></button></form>`;
       const act = async (path, options) => { await fetch(`/api/status/${p.id}${path}`, options); loadStatus(); };
       el.querySelector('.like').onclick = () => act('/like', { method: 'POST' });

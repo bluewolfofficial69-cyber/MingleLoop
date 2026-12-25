@@ -12,9 +12,6 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* chats */
 #view-friends{background:var(--p-bg)}
 #view-friends>.chat-header{display:none}
-.chat-stats{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 14px 4px;padding:14px 0;background:var(--p-card);border-radius:18px;text-align:center;flex-shrink:0}
-.chat-stats b{display:block;font-size:22px;font-weight:800}
-.chat-stats span{font-size:13px;color:var(--p-dim)}
 #view-friends .tray{padding:10px 14px;gap:12px}
 #view-friends .moment.add{flex-basis:78px;height:78px;border:1px solid var(--p-line);border-radius:22px;background:var(--p-card);font-weight:700;font-size:12px}
 #view-friends .moment.add::before{content:"+";display:block;font-size:24px;line-height:1.1;background:var(--p-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -74,3 +71,72 @@ input:focus,textarea:focus,select:focus{border-color:var(--p-acc)}
 /* video cover */
 .profile-cover{position:relative;overflow:hidden}
 .profile-cover>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+/* one spacing for the badge beside every name */
+[data-who] .p-badges,h3 .p-badges,.friend-name .p-badges,.dm-name .p-badges{display:inline-flex;margin:0 0 0 4px;padding:0;gap:4px;vertical-align:-.12em;background:none}
+[data-who] .p-badges .p-badge{display:block;width:1em;height:1em;margin:0}
+[data-who] .p-badges .p-badge>*{width:100%;height:100%;object-fit:contain}
+
+/* clean chats */
+#view-friends .tray{padding:12px 14px 4px;gap:10px}
+#view-friends .moment.add{flex-basis:64px;height:64px;border:0;border-radius:20px;font-size:11px;font-weight:600}
+#view-friends .moment.add::before{font-size:20px}
+#view-friends .grp-panel{padding:8px 14px 0;gap:8px}
+#view-friends .grp-panel .grp-new{align-self:flex-end;background:none;border:0;color:#949cf7;min-height:30px;padding:2px 0;font-size:13px}
+#view-friends .add-friend{margin:6px 14px 0;gap:8px}
+#view-friends .add-friend input{border:0;padding:11px 14px;font-size:15px}
+#view-friends .add-friend button{width:44px}
+#view-friends .seg{display:none}
+#view-friends #friendsList{padding:12px 14px}
+#view-friends .friend-item{margin:0 0 6px;background:none;padding:8px 0;border:0;border-radius:12px}
+#view-friends .friend-item .avatar{border-radius:50%}
+#view-friends #friendsList>.empty{margin:0;background:none}
+
+/* messenger-style chat list */
+#view-friends #addFriendForm{order:1;margin-top:12px}
+#view-friends .add-friend input{border-radius:999px}
+#view-friends .add-friend button{border-radius:50%;background:#313236}
+#view-friends .tray{order:2;padding-top:14px;gap:14px}
+#view-friends .moment.add{border-radius:50%;background:#313236;justify-content:center;font-size:10px;line-height:1.1}
+#view-friends #friendRequests,#view-friends #searchResults{order:3}
+#view-friends .grp-panel{order:4;max-height:28vh}
+#view-friends .grp-panel:has(.grp-row){padding-top:8px}
+#view-friends .grp-panel .grp-row{background:none!important;padding:8px 0;flex-shrink:0}
+#view-friends .friends-layout{order:5}
+#view-friends .friend-item .avatar{width:58px;height:58px}
+/* floating New group button */
+#view-friends .grp-panel .grp-new{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:30;background:#0a7cff;color:#fff;border-radius:999px;padding:14px 18px;font-size:14px;box-shadow:0 6px 18px #0008}
+#view-friends:has(.dm-pane.mobile-active) .grp-new{display:none}
+#view-friends #friendsList{padding-bottom:88px}
+/* conversation */
+#dmMessages .msg-bubble{border-radius:20px}
+#dmForm input:not([type=file]),#dmForm textarea{border-radius:999px;border:0;background:#313236}
+
+/* conversation: WhatsApp layout with Messenger colours */
+.dm-header,.grp-top{background:#1f2c34;padding-top:8px;padding-bottom:8px}
+.dm-header .icon-btn{background:none;border:0;color:#e9edef;padding:8px 6px}
+#dmAvatar{width:42px;height:42px;border-radius:50%}
+.dm-status{font-size:12px;color:#8696a0}
+#dmMessages:not([data-theme]),#dmMessages[data-theme=""],.grp-log{background-color:#0b141a;background-image:radial-gradient(#ffffff0a 1px,transparent 1px);background-size:22px 22px}
+#dmMessages .msg-bubble,.grp-msg:not(.mine) p{background:#202c33;border-radius:16px;padding:6px 11px 5px}
+#dmMessages .msg.own .msg-bubble,.grp-msg.mine p{background:#0a6cff;color:#fff;border-radius:16px}
+#dmMessages .msg:not(.own) .msg-bubble{border-top-left-radius:4px}
+#dmMessages .msg.own .msg-bubble{border-top-right-radius:4px}
+#dmMessages .msg-time{text-align:right;font-size:10px}
+.day-chip{background:#182229;color:#8696a0;border-radius:8px}
+.grp-log{flex:1;overflow-y:auto;padding:10px}
+/* composer: round mic, which turns into send once you type */
+#dmForm{background:#0b141a;gap:4px}
+#dmForm #dmStickerBtn{order:1}
+#dmForm #dmInput{order:2;flex:1;min-width:0;background:#202c33;padding:12px 16px}
+#dmForm label.sticker-btn{order:3}
+#dmForm #dmVoiceBtn,#dmForm button[type=submit]{order:4;width:46px;height:46px;border-radius:50%;background:#0a7cff;color:#fff;border:0}
+#dmForm:has(#dmInput:placeholder-shown) button[type=submit]{display:none}
+#dmForm:has(#dmInput:not(:placeholder-shown)) #dmVoiceBtn{display:none}
+.grp-full form{display:flex;align-items:center;gap:4px;padding:6px 8px;background:#0b141a}
+.grp-full form input[type=text],.grp-full form input:not([type]){flex:1;margin:0;border-radius:999px}
+/* chat filters */
+.chat-chips{order:3;display:flex;gap:8px;padding:12px 14px 0;flex-shrink:0}
+.chat-chips button{border:0;border-radius:999px;padding:7px 15px;background:#202c33;color:#aebac1;font-weight:600;font-size:13px}
+.chat-chips button[aria-pressed=true]{background:#0a3d7a;color:#cfe4ff}
+.friend-item[hidden]{display:none!important}
