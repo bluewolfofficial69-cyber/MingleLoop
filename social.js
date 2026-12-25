@@ -12,7 +12,7 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
   const live = "created_at > strftime('%s','now') - 86400";
   const isFriend = (a, b) => !!db.prepare(`SELECT 1 FROM friendships WHERE status='accepted'
     AND ((user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?))`).get(a, b, b, a);
-  const user = id => db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, interests, cover_url, location, website FROM users WHERE id=? AND banned=0').get(id);
+  const user = id => db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, interests, cover_url, location, website, created_at FROM users WHERE id=? AND banned=0').get(id);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('image');
   const unlink = url => url && fs.unlink(path.join(UPLOAD_DIR, path.basename(url)), () => {});
 
