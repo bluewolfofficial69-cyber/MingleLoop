@@ -172,16 +172,17 @@
     }
     return box;
   };
-  // the photo itself is the box, so it always shows in full at its own shape
   const coverBox = u => {
-    const c = el('div', 'profile-cover whole');
+    const c = el('div', 'profile-cover');
     if (u.cover_url) {
-      const img = el('img', 'cover-img'); img.src = u.cover_url; img.alt = ''; img.draggable = false;
-      c.append(img);
+      c.style.backgroundImage = `url("${u.cover_url}")`;
+      // give the box the photo's own shape, so nothing is cut off
+      const probe = new Image();
+      probe.onload = () => { c.classList.add('whole'); c.style.aspectRatio = `${probe.naturalWidth} / ${probe.naturalHeight}`; };
+      probe.src = u.cover_url;
     }
     return c;
   };
-
 
   // own profile tab: cover, location, link and photos
   const page = $('#view-profile .profile-view');
@@ -202,8 +203,6 @@
     if (!res.ok) return;
     const { user: u, friends, views, posts, perks } = await res.json();
     myStats.replaceChildren(stat(posts.length, 'Posts'), stat(friends, 'Friends'), stat(views ?? 0, 'Views'));
-    $('#profDisplayName').querySelector('.gem')?.remove();
-    $('#profDisplayName').append(' ', gem());
     myCover.replaceChildren(coverBox(u), coverBtn, coverInput);
     myExtra.replaceChildren(postTabs(posts));
     myLinks.replaceChildren(details(u));

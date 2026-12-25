@@ -62,27 +62,10 @@ h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { display: inline-flex;
 #view-profile .profile-view > .my-cover { width: auto; margin-left: -14px; margin-right: -14px; }
 #view-profile .my-cover .profile-cover { border-radius: 0; }
 
-/* v52: whole cover, and the profile uses the full screen with no frame */
-#view-profile, #view-profile .profile-view, #view-profile .profile-view.p-card,
-#view-profile .profile-view > .my-stats, #view-profile .profile-info {
-  border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background-image: none;
-}
-#view-profile { padding: 0 !important; margin: 0 !important; }
-#view-profile .profile-view { width: 100%; max-width: none !important; margin: 0 !important; padding: 0 0 24px !important; gap: 0 !important; display: flex !important; flex-direction: column; align-items: stretch; }
-#view-profile .profile-view > .my-cover { width: 100%; margin: 0 !important; }
-#view-profile .my-cover { position: relative; height: auto !important; }
-#view-profile .profile-cover.whole { height: auto !important; max-height: none !important; width: 100%; border-radius: 0; background: #000; aspect-ratio: auto; line-height: 0; }
-#view-profile .profile-cover.whole .cover-img { display: block; width: 100%; height: auto; object-fit: contain; }
-#view-profile .profile-big-avatar { position: relative; align-self: flex-start; margin: -48px 0 0 16px !important; width: 96px !important; height: 96px !important; }
-#view-profile .profile-info, #view-profile .my-stats, #view-profile .p-status, #view-profile .p-chips, #view-profile .p-rowbadges, #view-profile .profile-details { margin-left: 16px; margin-right: 16px; }
-#view-profile .profile-info { padding: 14px; border-radius: 14px !important; }
-
-/* v53: badge sits right beside the name, like a blue tick */
-h3 .p-badges, .p-card h3 .p-badges { margin-left: 0; gap: 2px; }
-.profile-info h3, .p-card h3, .ig-bio h3 { column-gap: 3px !important; }
-h3 .p-badges .p-badge:has(> img) { width: auto; }
-h3 .p-badges .p-badge > img { width: auto !important; max-width: 18px; }
-
-/* v54: cover box only as tall as its photo; short placeholder when there is none */
-#view-profile .profile-view > .my-cover { flex: 0 0 auto !important; }
-#view-profile .profile-cover.whole:not(:has(.cover-img)) { height: 150px !important; background: #404249; }
+/* badge sits right beside the name, sized like the text (Facebook tick style) */
+.p-card h3 { display: block; }
+h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { margin-left: 4px; vertical-align: -0.12em; line-height: 1; }
+h3 .p-badges .p-badge, .friend-name .p-badges .p-badge, .dm-name .p-badges .p-badge { display: block; width: 1em; height: 1em; }
+h3 .p-badges .p-badge:has(> img, > video), .friend-name .p-badges .p-badge:has(> img, > video), .dm-name .p-badges .p-badge:has(> img, > video) { width: auto; }
+h3 .p-badges .p-badge > img, h3 .p-badges .p-badge > video, .friend-name .p-badges .p-badge > img, .friend-name .p-badges .p-badge > video, .dm-name .p-badges .p-badge > img, .dm-name .p-badges .p-badge > video { width: auto !important; }
+.p-badges .p-badge > .p-verified { font-size: 1em; }
