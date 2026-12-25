@@ -82,3 +82,7 @@ h3 .p-badges, .p-card h3 .p-badges { margin-left: 0; gap: 2px; }
 .profile-info h3, .p-card h3, .ig-bio h3 { column-gap: 3px !important; }
 h3 .p-badges .p-badge:has(> img) { width: auto; }
 h3 .p-badges .p-badge > img { width: auto !important; max-width: 18px; }
+
+/* v54: cover box only as tall as its photo; short placeholder when there is none */
+#view-profile .profile-view > .my-cover { flex: 0 0 auto !important; }
+#view-profile .profile-cover.whole:not(:has(.cover-img)) { height: 150px !important; background: #404249; }
