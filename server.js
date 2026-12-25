@@ -295,7 +295,7 @@ app.post('/api/friends/nickname', requireAuth, (req, res) => {
 
 app.get('/api/friends/requests', requireAuth, (req, res) => {
   const incoming = db.prepare(`
-    SELECT f.id AS reqId, u.username, u.display_name, u.avatar_color, u.avatar_url
+    SELECT f.id AS reqId, u.id, u.username, u.display_name, u.avatar_color, u.avatar_url
     FROM friendships f JOIN users u ON u.id = f.user_id
     WHERE f.friend_id = ? AND f.status = 'pending'
   `).all(req.user.id);
@@ -355,6 +355,7 @@ require('./extras')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
 require('./social')({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR });
 
 app.locals.perks = premium.perks;
+app.get('/api/perks/:id', requireAuth, (req, res) => res.json(premium.perks(+req.params.id) || {}));
 premium.routes(app, requireAuth, UPLOAD_DIR, require('./extras').prepareMedia);
 require('./upgrade')({ app, db, io, requireAuth, isBlocked });
 
