@@ -61,3 +61,28 @@ h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { display: inline-flex;
 #view-profile .profile-view { flex: 1 0 auto; width: 100%; max-width: none; margin: 0; padding-top: 0; border: 0; border-radius: 0; }
 #view-profile .profile-view > .my-cover { width: auto; margin-left: -14px; margin-right: -14px; }
 #view-profile .my-cover .profile-cover { border-radius: 0; }
+
+/* v52: whole cover, and the profile uses the full screen with no frame */
+#view-profile, #view-profile .profile-view, #view-profile .profile-view.p-card,
+#view-profile .profile-view > .my-stats, #view-profile .profile-info {
+  border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background-image: none;
+}
+#view-profile { padding: 0 !important; margin: 0 !important; }
+#view-profile .profile-view { width: 100%; max-width: none !important; margin: 0 !important; padding: 0 0 24px !important; gap: 0 !important; display: flex !important; flex-direction: column; align-items: stretch; }
+#view-profile .profile-view > .my-cover { width: 100%; margin: 0 !important; }
+#view-profile .my-cover { position: relative; height: auto !important; }
+#view-profile .profile-cover.whole { height: auto !important; max-height: none !important; width: 100%; border-radius: 0; background: #000; aspect-ratio: auto; line-height: 0; }
+#view-profile .profile-cover.whole .cover-img { display: block; width: 100%; height: auto; object-fit: contain; }
+#view-profile .profile-big-avatar { position: relative; align-self: flex-start; margin: -48px 0 0 16px !important; width: 96px !important; height: 96px !important; }
+#view-profile .profile-info, #view-profile .my-stats, #view-profile .p-status, #view-profile .p-chips, #view-profile .p-rowbadges, #view-profile .profile-details { margin-left: 16px; margin-right: 16px; }
+#view-profile .profile-info { padding: 14px; border-radius: 14px !important; }
+
+/* v53: badge sits right after the name, like Facebook's tick */
+.p-card h3, h3.p-name, .friend-name, .dm-name { gap: 0 !important; }
+.p-card h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges, .p-badges.p-namebadge {
+  margin: 0 0 0 3px !important; padding: 0 !important; gap: 0 !important; background: none !important; border: 0 !important;
+}
+.p-card h3 .p-badge, .p-badges .p-badge, .p-badges .p-verified {
+  margin: 0 !important; width: 18px !important; height: 18px !important; line-height: 1; vertical-align: middle;
+}
+.p-verified { font-size: 17px; line-height: 18px; }
