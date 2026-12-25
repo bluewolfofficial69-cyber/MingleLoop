@@ -14,6 +14,8 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
     AND ((user_id=? AND friend_id=?) OR (user_id=? AND friend_id=?))`).get(a, b, b, a);
   const user = id => db.prepare('SELECT id, username, display_name, avatar_color, avatar_url, bio, interests, cover_url, location, website, created_at FROM users WHERE id=? AND banned=0').get(id);
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('image');
+  // covers may also be a GIF or a short video
+  const coverUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } }).single('image');
   const unlink = url => url && fs.unlink(path.join(UPLOAD_DIR, path.basename(url)), () => {});
 
   app.get('/api/moments', requireAuth, (req, res) => {
@@ -46,10 +48,11 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
     res.json({ ok: true });
   }));
 
-  app.post('/api/me/cover', requireAuth, (req, res) => upload(req, res, err => {
-    if (err) return res.status(400).json({ error: err.message });
-    const m = req.file && prepareMedia(req.file.buffer);
-    if (!m || !['.png', '.jpg', '.gif', '.webp'].includes(m.ext)) return res.status(400).json({ error: 'Only images allowed' });
+  app.post('/api/me/cover', requireAuth, (req, res) => coverUpload(req, res, err => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Keep the cover under 15 MB' : err.message });
+    const b = req.file?.buffer;
+    const m = b && (b.length > 12 && b.toString('ascii', 4, 8) === 'ftyp' ? { ext: '.mp4', data: b } : prepareMedia(b));
+    if (!m || !['.png', '.jpg', '.gif', '.webp', '.mp4', '.webm'].includes(m.ext)) return res.status(400).json({ error: 'Use a photo, GIF, MP4 or WEBM' });
     const name = `cover_${req.user.id}_${crypto.randomBytes(8).toString('hex')}${m.ext}`;
     fs.writeFileSync(path.join(UPLOAD_DIR, name), m.data);
     db.prepare('UPDATE users SET cover_url=? WHERE id=?').run(`/uploads/${name}`, req.user.id);
