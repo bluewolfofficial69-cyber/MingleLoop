@@ -74,11 +74,12 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
     const friend = id === me || isFriend(me, id);
     if (id !== me) db.prepare('INSERT OR IGNORE INTO profile_views VALUES (?,?)').run(me, id);
     res.json({
-      user: friend ? u : { ...u, bio: '', interests: '', location: '', website: '' }, friend,
+      user: u, friend,
       perks: app.locals.perks(id),
       friends: db.prepare("SELECT COUNT(*) n FROM friendships WHERE status='accepted' AND (user_id=? OR friend_id=?)").get(id, id).n,
       views: id === me ? db.prepare('SELECT COUNT(*) n FROM profile_views WHERE owner=?').get(id).n : null,
-      posts: friend ? db.prepare('SELECT text, image_url, created_at FROM statuses WHERE user_id=? ORDER BY id DESC LIMIT 30').all(id) : []
+      // friends see every post; everyone else sees the public ones
+      posts: db.prepare(`SELECT text, image_url, created_at FROM statuses WHERE user_id=? AND (? OR audience='public') ORDER BY id DESC LIMIT 30`).all(id, friend ? 1 : 0)
     });
   });
 
