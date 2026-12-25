@@ -55,7 +55,12 @@
   const arm = () => {
     if (!armed && closers().length) { history.pushState({ layer: true }, ''); armed = true; }
   };
-  new MutationObserver(arm).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued || armed) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; arm(); });
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
   addEventListener('popstate', () => {
     armed = false;
     const top = closers()[0];

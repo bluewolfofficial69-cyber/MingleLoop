@@ -10,9 +10,9 @@
       ['up', 'left', 'down', 'right'].map(d => `<button class="game-btn ${d}" data-k="${d}" aria-label="${d}"><i class="fas fa-arrow-${d}"></i></button>`).join('') + '</div></div>';
     const view = host.querySelector('.esc-view'), story = host.querySelector('.esc-story'), hud = host.querySelector('.esc-hud');
     let gl;
-    try { gl = new THREE.WebGLRenderer({ antialias: true }); } catch { view.textContent = '3D could not start. Check your internet, then reopen the game.'; return; }
+    try { gl = new THREE.WebGLRenderer({ antialias: false }); } catch { view.textContent = '3D could not start. Check your internet, then reopen the game.'; return; }
     const w = Math.min(view.clientWidth || 320, 420);
-    gl.setSize(w, w); gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.domElement.className = 'g3'; view.append(gl.domElement);
+    gl.setSize(w, w); gl.setPixelRatio(Math.min(devicePixelRatio, 1.5)); gl.domElement.className = 'g3'; view.append(gl.domElement);
     const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 100), keys = {};
     host.querySelectorAll('[data-k]').forEach(b => {
       b.onpointerdown = e => { keys[b.dataset.k] = true; b.setPointerCapture(e.pointerId); };
@@ -45,6 +45,7 @@
     function frame(now) {
       if (!gl.domElement.isConnected) { gl.dispose(); gl.forceContextLoss(); return; }
       requestAnimationFrame(frame);
+      if (now - last < 30) return;
       const dt = Math.min((now - last) / 1000, 0.05); last = now;
       if (done || document.querySelector('.rules-modal:not(.hidden)')) return;
       total += dt;

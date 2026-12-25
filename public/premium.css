@@ -38,3 +38,12 @@
 .p-card .profile-info, .p-card .ig-bio { text-align: left; }
 .p-card .profile-info { background: rgba(0,0,0,.45); border-radius: 14px; padding: 12px; }
 .p-editbtn { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--p1) 60%, #555); color: #fff; font-weight: 700; cursor: pointer; }
+
+/* small Discord-style name with its icon row beside it */
+.p-card h3 { font-size: 20px !important; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.p-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px 6px; border-radius: 8px; background: rgba(255,255,255,.1); vertical-align: middle; }
+.p-badges .p-badge { display: inline-block; width: 18px; height: 18px; margin: 0; }
+.p-badges .p-badge > * { width: 100% !important; height: 100% !important; object-fit: contain; }
+
+.p-verified { color: #3b9dff; font-size: 18px; }
+.p-rowbadges { display: flex; width: fit-content; margin: 4px 0; }

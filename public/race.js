@@ -6,10 +6,10 @@
     const view = box.querySelector('.race-view'), hud = box.querySelector('.race-hud');
     if (!window.THREE) { view.textContent = '3D could not load. Check your internet and reopen the game.'; return { room }; }
     let gl;
-    try { gl = new THREE.WebGLRenderer({ antialias: true }); }
+    try { gl = new THREE.WebGLRenderer({ antialias: false }); }
     catch { view.textContent = 'This phone or browser cannot show 3D.'; return { room }; }
     const w = view.clientWidth || 320, h = 300;
-    gl.setSize(w, h); gl.setPixelRatio(Math.min(devicePixelRatio, 2)); view.append(gl.domElement);
+    gl.setSize(w, h); gl.setPixelRatio(Math.min(devicePixelRatio, 1.5)); view.append(gl.domElement);
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#7ec8ff'); scene.fog = new THREE.Fog('#7ec8ff', 30, 90);
     const cam = new THREE.PerspectiveCamera(65, w / h, 0.1, 200);
     scene.add(new THREE.HemisphereLight('#ffffff', '#335533', 0.9));
@@ -55,6 +55,7 @@
         if (!gl.domElement.isConnected) { gl.dispose(); gl.forceContextLoss(); return; }
         return requestAnimationFrame(frame);
       }
+      if (now - r.last < 30) return requestAnimationFrame(frame);
       const dt = Math.min((now - r.last) / 1000, 0.1); r.last = now;
       const wait = Math.ceil((r.go - now) / 1000);
       if (wait <= 0) {

@@ -1334,3 +1334,45 @@ canvas.g3{display:block;margin:8px auto;max-width:100%;border-radius:18px;backgr
   background: linear-gradient(135deg, #8b3dff, #b521d6, #e0267f);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
+
+/* lite mode: no live blur, no endless decoration, so phones stay cool */
+*, *::before, *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root { --card: rgba(16, 24, 42, 0.97); }
+.auth-bg, .auth-bg::before, .auth-bg::after, .logo-img, .brand-logo, .nav-item i, .tabbar i, .play-cta i, #inviteGameList i { animation: none !important; }
+.logo-img { box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* clean Discord-style dark look; icons and the bottom bar stay as they are */
+* { font-family: 'Figtree', 'Hind Siliguri', 'Noto Sans', system-ui, sans-serif; }
+.fa, .fas, .far { font-family: 'Font Awesome 6 Free'; }
+.fab { font-family: 'Font Awesome 6 Brands'; }
+:root {
+  --bg-1: #1e1f22; --bg-2: #2b2d31; --bg-3: #313338; --card: #2b2d31; --card-solid: #2b2d31;
+  --border: #3f4147; --border-strong: #4e5058; --text: #f2f3f5; --text-dim: #b5bac1; --text-mute: #80848e;
+  --accent: #5865f2; --accent-2: #5865f2; --accent-3: #5865f2; --accent-glow: transparent; --rose: #5865f2;
+  --serif: 'Figtree', 'Hind Siliguri', sans-serif; --bangla: 'Hind Siliguri', 'Figtree', sans-serif;
+}
+body { background: #1e1f22; }
+.auth-bg { display: none; }
+*, *::before, *::after { text-shadow: none !important; }
+.btn-primary { background: #5865f2; box-shadow: none; }
+.auth-card .brand h1 { font-family: 'Figtree', sans-serif; font-style: normal; background: none; -webkit-text-fill-color: #5865f2; }
+.p-card h3 { font-weight: 700; letter-spacing: 0; }
+
+/* picker: three simple tabs */
+.sticker-cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; overflow: visible; }
+.sticker-cat { justify-content: center; text-align: center; }
+.sticker-grid.emoji { grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.sticker-grid.emoji .sticker-item { background: none; border: 0; padding: 4px 0; font-size: 26px; min-width: 0; }
+.load-older { align-self: center; flex-shrink: 0; margin: 4px auto 10px; display: block; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-2); color: var(--text); cursor: pointer; }
+
+/* message actions, quoted replies, nickname button */
+#dmMessages .reaction-trigger { display: none; }
+#dmMessages .msg-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.msg-sheet { align-items: flex-end; padding: 0; }
+.sheet-card { width: 100%; max-width: 480px; margin: 0 auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--bg-2); border-radius: 16px 16px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.sheet-card > button:not(.modal-close) { padding: 13px; border: 0; border-radius: 8px; background: var(--bg-3); color: var(--text); font-size: 15px; text-align: left; cursor: pointer; }
+.sheet-react { display: flex; justify-content: space-around; margin-bottom: 6px; }
+.sheet-react button { background: none; border: 0; font-size: 28px; cursor: pointer; }
+.msg-quote { border-left: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.2); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; opacity: .85; }
+.nick-btn { background: none; border: 0; color: var(--text-dim); cursor: pointer; padding: 2px 6px; }

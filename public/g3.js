@@ -203,8 +203,8 @@
   };
 
   function init() {
-    gl = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    gl.shadowMap.enabled = true;
+    gl = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+    gl.shadowMap.enabled = false;
     scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
     scene.add(new THREE.HemisphereLight('#ffffff', '#334155', 0.85));
     const sun = new THREE.DirectionalLight('#ffffff', 0.7); sun.position.set(4, 10, 6); sun.castShadow = true;
@@ -220,7 +220,8 @@
     });
     const loop = now => {
       requestAnimationFrame(loop);
-      if (!gl.domElement.offsetParent) return;
+      if (!gl.domElement.offsetParent || document.hidden || now - (loop.last || 0) < 30) return;
+      loop.last = now;
       anims.forEach(f => f((now - t0) / 1000, now));
       gl.render(scene, cam);
     };
@@ -235,7 +236,7 @@
     flat.style.display = 'none'; flat.after(gl.domElement);
     const dice2d = host.querySelector('.dice-box'); if (dice2d) dice2d.style.display = 'none';
     const w = Math.min(host.clientWidth || 320, 420);
-    gl.setSize(w, w * 0.85); gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+    gl.setSize(w, w * 0.85); gl.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     cam.aspect = 1 / 0.85; cam.updateProjectionMatrix();
     if (world) scene.remove(world);
     world = new THREE.Group(); scene.add(world);

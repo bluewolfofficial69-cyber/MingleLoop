@@ -115,7 +115,7 @@
       $('#mobileTitle').textContent = btn.querySelector('span').textContent;
       closeMobileSidebar();
       if (btn.dataset.view === 'status') loadStatus();
-      if (btn.dataset.view === 'friends' && currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
+      if (btn.dataset.view === 'friends' && currentDmFriend) askHistory(currentDmFriend.id);
     };
   });
 
@@ -153,7 +153,7 @@
     socket.on('status:changed', () => { if ($('#view-status').classList.contains('active')) loadStatus(); });
     socket.on('connect', () => {
       loadFriends(); loadFriendRequests();
-      if (currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
+      if (currentDmFriend) askHistory(currentDmFriend.id);
     });
     socket.on('disconnect', (reason) => {
       if (reason === 'io server disconnect') return location.reload();
@@ -195,16 +195,26 @@
       }
       if (!contacts.some(c => msg.room.split('-').includes(String(c.id))) || !visible) loadFriends();
     });
-    socket.on('dm:history', ({ withUserId, messages }) => {
+    socket.on('dm:history', ({ withUserId, messages, more }) => {
       if (currentDmFriend && currentDmFriend.id === withUserId) {
-        const box = $('#dmMessages'); box.innerHTML = '';
+        const box = $('#dmMessages');
+        // stay at the same place if the person was reading older messages
+        const fromBottom = box.scrollHeight - box.scrollTop;
+        const reading = box.childElementCount && fromBottom - box.clientHeight > 80;
+        box.innerHTML = '';
         messages.forEach(renderDmMessage);
-        box.scrollTop = box.scrollHeight;
+        if (more) {
+          const older = document.createElement('button');
+          older.type = 'button'; older.className = 'load-older'; older.textContent = 'Load older messages';
+          older.onclick = () => { older.disabled = true; dmLimit += 100; askHistory(withUserId); };
+          box.prepend(older);
+        }
+        box.scrollTop = reading ? box.scrollHeight - fromBottom : box.scrollHeight;
         loadFriends();
       }
     });
     socket.on('dm:refresh', () => {
-      if (currentDmFriend) socket.emit('dm:history', { withUserId: currentDmFriend.id });
+      if (currentDmFriend) askHistory(currentDmFriend.id);
       loadFriends();
     });
     socket.on('dm:seen', ({ by }) => {
@@ -339,9 +349,9 @@
       : `<div class="msg-avatar" style="background:${msg.avatarColor}">${msg.displayName[0].toUpperCase()}</div>`;
     const isSticker = msg.content.startsWith('::sticker::');
     const voice = /^::voice::(\/uploads\/voice_\w+\.(webm|ogg|m4a))$/.exec(msg.content);
-    const body = voice ? `<div class="msg-content">🎤<audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
+    const body = voice ? `<div class="msg-content"><i class="fas fa-microphone"></i><audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
       ? stickerHtml(msg.content)
-      : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
+      : textBody(msg.content);
     el.innerHTML = `
       ${av}
       <div class="msg-bubble">
@@ -368,7 +378,7 @@
     queueMicrotask(() => window.Premium.tag(el.querySelector('.friend-name'), u.perks));
     el.innerHTML = `${avatarHtml(u)}
       <div class="info"><div class="friend-name">${escapeHtml(u.displayName)}</div>
-      <div class="friend-status">${u.online ? '🟢' : '⚪'} @${escapeHtml(u.username)}${u.interests ? ' · ' + escapeHtml(u.interests) : ''}</div></div>
+      <div class="friend-status">${u.online ? 'Online' : 'Offline'} · @${escapeHtml(u.username)}${u.interests ? ' · ' + escapeHtml(u.interests) : ''}</div></div>
       <button class="btn-primary chat">Chat</button>
       ${isFriend ? '' : '<button class="btn-ghost add" title="Add friend"><i class="fas fa-user-plus"></i></button>'}`;
     el.querySelector('.chat').onclick = () => startChat(u);
@@ -426,7 +436,7 @@
       el.dataset.userId = f.id;
       el.innerHTML = `${avatarHtml(f).replace(/<\/div>$/, `<span class="online-dot ${f.online ? 'online' : ''}"></span></div>`)}
         <div><div class="friend-name">${escapeHtml(f.displayName)}</div>
-        <div class="friend-preview">${f.lastMessage ? escapeHtml((f.lastMine ? 'You: ' : '') + preview(f.lastMessage)) + ' · ' + formatTime(f.lastAt) : 'Say hi 👋'}</div>
+        <div class="friend-preview">${f.lastMessage ? escapeHtml((f.lastMine ? 'You: ' : '') + preview(f.lastMessage)) + ' · ' + formatTime(f.lastAt) : 'Say hi'}</div>
         <div class="friend-status">${statusText(f)}</div></div>
         ${f.unread ? `<span class="unread">${f.unread}</span>` : ''}`;
       el.onclick = () => openDm(f);
@@ -470,7 +480,10 @@
     });
     loadFriendRequests(); loadFriends();
   }
+  let dmLimit = 50;
+  function askHistory(withUserId) { socket.emit('dm:history', { withUserId, limit: dmLimit }); }
   function openDm(friend) {
+    dmLimit = 50;
     currentDmFriend = friend;
     setReply(''); // a quote never follows you into another chat
     $$('.friend-item').forEach(el => el.classList.toggle('active', +el.dataset.userId === friend.id));
@@ -489,9 +502,30 @@
     $('#dmStatus').textContent = statusText(friend);
     $('#dmIdentity').dataset.uid = friend.id;
     $('#dmMessages').innerHTML = '';
-    socket.emit('dm:history', { withUserId: friend.id });
+    askHistory(friend.id);
     $('.dm-pane').classList.add('mobile-active');
   }
+  const nickBtn = document.createElement('button');
+  nickBtn.type = 'button'; nickBtn.className = 'nick-btn'; nickBtn.title = 'Set nickname';
+  nickBtn.innerHTML = '<i class="fas fa-pen"></i>';
+  $('#dmName').after(nickBtn);
+  nickBtn.onclick = async e => {
+    e.stopPropagation(); // the name area also opens the profile
+    const friend = currentDmFriend;
+    if (!friend) return;
+    const name = prompt('Nickname (leave empty to remove)', friend.displayName);
+    if (name === null) return;
+    const res = await fetch('/api/friends/nickname', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: friend.id, name })
+    });
+    if (!res.ok) return toast('Could not save nickname');
+    friend.displayName = name.trim().slice(0, 30) || friend.realName || friend.displayName;
+    if (currentDmFriend?.id === friend.id) {
+      $('#dmName').textContent = friend.displayName;
+      window.Premium.tag($('#dmName'), friend.perks);
+    }
+    loadFriends();
+  };
   $('#dmBackBtn').onclick = () => {
     $('.dm-pane').classList.remove('mobile-active');
     currentDmFriend = null;
@@ -508,10 +542,14 @@
     setReply('');
   };
   $('#dmInput').addEventListener('input', () => {
-    if (currentDmFriend) socket.emit('dm:typing', { toUserId: currentDmFriend.id });
+    const now = Date.now();
+    if (currentDmFriend && (currentDmFriend.id !== window.__typedTo || now - window.__typedAt > 1000)) {
+      window.__typedTo = currentDmFriend.id; window.__typedAt = now;
+      socket.emit('dm:typing', { toUserId: currentDmFriend.id });
+    }
   });
-  const preview = c => c.startsWith('::sticker::') ? 'Sticker' : c.startsWith('::voice::') ? '🎤 Voice message'
-    : c.startsWith('::photo::') ? '📷 Photo' : c === '::unsent::' ? 'Message removed' : c;
+  const preview = c => c.startsWith('::sticker::') ? 'Sticker' : c.startsWith('::voice::') ? 'Voice message'
+    : c.startsWith('::photo::') ? 'Photo' : c === '::unsent::' ? 'Message removed' : c;
   let replyTo = '';
   function setReply(text) {
     replyTo = text.replace(/^↩️ .*\n/, '').slice(0, 60);
@@ -536,6 +574,42 @@
     });
     if (currentDmFriend) $('#dmStatus').textContent = statusText(currentDmFriend);
   }, 60000);
+  const REPLY = /^↩️ (.*)\n([\s\S]*)$/;
+  function textBody(content) {
+    const [, quoted, text] = REPLY.exec(content) || [null, null, content];
+    return `<div class="msg-content">${quoted ? `<div class="msg-quote">${escapeHtml(quoted)}</div>` : ''}${escapeHtml(text)}</div>`;
+  }
+  // WhatsApp-style sheet: reactions on top, actions under them
+  function messageMenu(msg) {
+    document.querySelector('.msg-sheet')?.remove();
+    const sheet = document.createElement('div');
+    sheet.className = 'modal msg-sheet';
+    sheet.innerHTML = '<div class="sheet-card"><button type="button" class="modal-close" hidden></button><div class="sheet-react"></div></div>';
+    const card = sheet.firstChild, close = () => sheet.remove();
+    sheet.onclick = e => { if (e.target === sheet) close(); };
+    card.querySelector('.modal-close').onclick = close;
+    const add = (parent, label, run) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.onclick = () => { close(); run(); };
+      parent.appendChild(b);
+    };
+    const gone = msg.content === '::unsent::', own = msg.user_id === me.id;
+    const text = preview(msg.content).replace(REPLY, '$2');
+    if (!gone) {
+      ['❤️', '😂', '😮', '😢', '🔥', '👍'].forEach(emoji => add(card.querySelector('.sheet-react'), emoji,
+        () => socket.emit('react', { scope: 'dm', msgId: msg.id, emoji })));
+      add(card, 'Reply', () => setReply(text));
+      if (!msg.content.startsWith('::')) add(card, 'Copy', () => navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Could not copy')));
+    }
+    add(card, 'Delete for me', () => {
+      if (confirm('Delete this message for you? The other person will still see it.')) socket.emit('dm:hide', { id: msg.id });
+    });
+    if (own && !gone) add(card, 'Unsend for everyone', () => {
+      if (confirm('Unsend this message for both of you?')) socket.emit('dm:unsend', { id: msg.id });
+    });
+    document.body.appendChild(sheet);
+  }
   function renderDmMessage(msg) {
     const box = $('#dmMessages');
     const own = msg.user_id === me.id;
@@ -549,7 +623,7 @@
     const photo = /^::photo::(\/uploads\/photo_\w+\.(png|jpg|gif|webp))$/.exec(msg.content);
     const body = msg.content === '::unsent::' ? '<div class="msg-content"><i>Message removed</i></div>'
       : photo ? `<div class="msg-content"><a href="${photo[1]}" target="_blank"><img class="chat-photo" src="${photo[1]}"/></a></div>`
-      : voice ? `<div class="msg-content">🎤<audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
+      : voice ? `<div class="msg-content"><i class="fas fa-microphone"></i><audio controls preload="metadata" src="${voice[1]}"></audio></div>` : isSticker
       ? stickerHtml(msg.content)
       : `<div class="msg-content">${escapeHtml(msg.content)}</div>`;
     el.innerHTML = `
@@ -569,28 +643,22 @@
       box.appendChild(chip);
     }
     el.dataset.day = day;
-    el.querySelector('.msg-bubble').addEventListener('click', e => {
-      if (e.target.closest('button,audio,a,.reaction-trigger,.msg-reactions')) return;
-      const old = el.querySelector('.msg-actions');
-      if (old) return old.remove();
-      const row = document.createElement('div');
-      row.className = 'msg-actions';
-      const add = (label, run) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = label;
-        b.onclick = () => { run(); row.remove(); };
-        row.appendChild(b);
-      };
-      const gone = msg.content === '::unsent::';
-      if (!gone) add('↩️ Reply', () => setReply(preview(msg.content)));
-      if (replyTo) add('✖ Cancel reply', () => setReply(''));
-      if (msg.id) add('🙈 Delete for me', () => {
-        if (confirm('Delete this message for you? The other person will still see it.')) socket.emit('dm:hide', { id: msg.id });
-      });
-      if (own && msg.id && !gone) add('🗑️ Unsend', () => {
-        if (confirm('Unsend this message for both of you?')) socket.emit('dm:unsend', { id: msg.id });
-      });
-      e.currentTarget.appendChild(row);
+    const bubble = el.querySelector('.msg-bubble');
+    const openMenu = e => {
+      if (e.target.closest('button,audio,a,.msg-reactions')) return;
+      e.preventDefault();
+      messageMenu(msg);
+    };
+    bubble.addEventListener('click', openMenu);
+    bubble.addEventListener('contextmenu', openMenu); // long press
+    // swipe right to reply
+    let start = null;
+    bubble.addEventListener('touchstart', e => { start = e.touches[0]; }, { passive: true });
+    bubble.addEventListener('touchend', e => {
+      const end = e.changedTouches[0];
+      if (start && msg.content !== '::unsent::' && end.clientX - start.clientX > 60 && Math.abs(end.clientY - start.clientY) < 30) {
+        setReply(preview(msg.content).replace(REPLY, '$2'));
+      }
     });
     box.appendChild(el);
     hydrateMedia(el);
@@ -616,8 +684,11 @@
     el.className = 'media-sticker';
     if (url.endsWith('.webm')) Object.assign(el, { src: url, autoplay: true, loop: true, muted: true, playsInline: true });
     else if (url.endsWith('.json')) {
-      if (window.lottie) window.lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, path: url });
-      else el.textContent = '🎞️';
+      if (window.lottie) {
+        const anim = window.lottie.loadAnimation({ container: el, renderer: 'svg', loop: true, autoplay: true, path: url });
+        new IntersectionObserver(([x]) => x.isIntersecting ? anim.play() : anim.pause()).observe(el);
+      }
+      else el.textContent = '';
     } else { el.src = url; el.alt = 'sticker'; }
     return el;
   }
@@ -659,11 +730,11 @@
     openStickerPicker({ target: 'dm', toUserId: currentDmFriend.id });
   };
 
-  let currentStickerCat = 'all';
+  let currentStickerCat = 'emoji';
   function openStickerPicker(context) {
     lastStickerContext = context;
-    currentStickerCat = 'all';
-    $$('.sticker-cat').forEach(c => c.classList.toggle('active', c.dataset.cat === 'all'));
+    currentStickerCat = 'emoji';
+    $$('.sticker-cat').forEach(c => c.classList.toggle('active', c.dataset.cat === 'emoji'));
     renderStickerGrid();
     $('#stickerModal').classList.remove('hidden');
   }
@@ -673,35 +744,21 @@
   function renderStickerGrid() {
     const grid = $('#stickerGrid');
     grid.innerHTML = '';
-    const custom = currentStickerCat === 'mine' || currentStickerCat === 'gifs';
-    $('#packTools').classList.toggle('hidden', !custom);
-    grid.classList.toggle('media', custom || currentStickerCat === 'animated');
-    if (currentStickerCat === 'animated') return ANIMATED.forEach(url => grid.appendChild(mediaItem(url)));
-    if (custom) return renderPacks(grid, currentStickerCat);
-    if (currentStickerCat === 'recent') {
-      const items = recentStickers();
-      if (!items.length) grid.innerHTML = '<p class="empty grid-wide">No recent stickers yet.</p>';
-      return items.forEach(v => {
-        if (v.startsWith('/')) return grid.appendChild(mediaItem(v));
-        const el = document.createElement('div');
-        el.className = 'sticker-item'; el.textContent = v.split('|').join(' ');
-        el.onclick = () => sendSticker(v);
-        grid.appendChild(el);
-      });
-    }
-    let list = [];
-    if (currentStickerCat === 'all') {
-      Object.entries(STICKERS).forEach(([k, arr]) => { if (k !== 'adult') list.push(...arr); });
-    } else {
-      list = STICKERS[currentStickerCat] || [];
-    }
-    list.forEach(emoji => {
+    const mine = currentStickerCat === 'mine', stickers = currentStickerCat === 'sticker';
+    $('#packTools').classList.toggle('hidden', !mine);
+    grid.classList.toggle('media', mine || stickers);
+    grid.classList.toggle('emoji', !mine && !stickers);
+    if (mine) return renderPacks(grid, currentStickerCat);
+    // emoji are the plain ones; captioned and animated ones are stickers
+    const all = Object.entries(STICKERS).filter(([k]) => k !== 'adult').flatMap(([, arr]) => arr);
+    if (stickers) ANIMATED.forEach(url => grid.appendChild(mediaItem(url)));
+    all.filter(v => v.includes('|') === stickers).forEach(v => {
       const el = document.createElement('div');
       el.className = 'sticker-item';
-      const [art, text] = emoji.split('|');
+      const [art, text] = v.split('|');
       el.textContent = art;
       if (text) { const b = document.createElement('b'); b.textContent = text; el.appendChild(b); }
-      el.onclick = () => sendSticker(emoji);
+      el.onclick = () => sendSticker(v);
       grid.appendChild(el);
     });
   }
@@ -727,14 +784,14 @@
     const ticket = ++packRender;
     const res = await fetch('/api/stickers');
     if (ticket !== packRender || cat !== currentStickerCat || !res.ok) return;
-    const all = (await res.json()).stickers.filter(s => s.url.endsWith('.gif') === (cat === 'gifs'));
+    const all = (await res.json()).stickers;
     if (ticket !== packRender || cat !== currentStickerCat) return;
-    grid.innerHTML = all.length ? '' : `<p class="empty grid-wide">${cat === 'gifs' ? 'No GIFs yet. Add .gif files above.' : 'No packs yet. Import from Telegram or add files.'}</p>`;
+    grid.innerHTML = all.length ? '' : '<p class="empty grid-wide">No packs yet. Import from Telegram or add files.</p>';
     let pack = null;
     all.forEach(s => {
       if (s.pack !== pack) {
         pack = s.pack;
-        const h = document.createElement('h4'); h.className = 'grid-wide'; h.textContent = `${pack} ✏️`; grid.appendChild(h);
+        const h = document.createElement('h4'); h.className = 'grid-wide'; h.textContent = `${pack}`; grid.appendChild(h);
         const from = pack;
         h.onclick = async () => {
           const to = prompt('Pack name', from)?.trim();
@@ -999,51 +1056,51 @@
 
   const PLAYFUL_BANGLA = {
     truth: [
-      'সত্য: তোমার সবচেয়ে লজ্জাজনক মুহূর্ত কোনটি? 😳',
-      'সত্য: এমন একটি গোপন কথা বলো যা কাউকে বলা হয়নি 🤫',
-      'সত্য: তোমার সবচেয়ে বড় ভয় কী? 😨',
-      'সত্য: স্কুলে সবচেয়ে বেশি রাগ করেছিলে কার উপর? 😤',
-      'সত্য: তোমার জীবনের সবচেয়ে মজার ভুল কোনটি? 😅',
-      'সাহস: এখনই একটি সেলফি পাঠাও! 📸',
-      'সাহস: ১০ সেকেন্ডে উল্টো করে ABC বলো! 🔄',
-      'সাহস: তোমার সবচেয়ে বেশি শোনা গানটি শেয়ার করো! 🎵',
-      'সাহস: তোমার ফোনের সবচেয়ে মজার ছবিটি দেখাও! 🤳',
-      'সাহস: ৫টি প্রাণীর ডাক অনুকরণ করো! 🐒'
+      'সত্য: তোমার সবচেয়ে লজ্জাজনক মুহূর্ত কোনটি?',
+      'সত্য: এমন একটি গোপন কথা বলো যা কাউকে বলা হয়নি',
+      'সত্য: তোমার সবচেয়ে বড় ভয় কী?',
+      'সত্য: স্কুলে সবচেয়ে বেশি রাগ করেছিলে কার উপর?',
+      'সত্য: তোমার জীবনের সবচেয়ে মজার ভুল কোনটি?',
+      'সাহস: এখনই একটি সেলফি পাঠাও!',
+      'সাহস: ১০ সেকেন্ডে উল্টো করে ABC বলো!',
+      'সাহস: তোমার সবচেয়ে বেশি শোনা গানটি শেয়ার করো!',
+      'সাহস: তোমার ফোনের সবচেয়ে মজার ছবিটি দেখাও!',
+      'সাহস: ৫টি প্রাণীর ডাক অনুকরণ করো!'
     ],
     would: [
-      'তুমি কোনটা বেছে নেবে: উড়তে পারা নাকি অদৃশ্য হতে পারা? 🕊️👻',
-      'তুমি কোনটা বেছে নেবে: কখনো ঘুমাবে না নাকি কখনো খাবে না? 😴🍽️',
-      'তুমি কোনটা বেছে নেবে: ভবিষ্যৎ জানা নাকি অতীত বদলানো? 🔮⏳',
-      'তুমি কোনটা বেছে নেবে: বিখ্যাত হওয়া নাকি ধনী হওয়া? 🌟💰',
-      'তুমি কোনটা বেছে নেবে: সমুদ্র নাকি পাহাড়ে বেড়াতে যাবে? 🌊⛰️'
+      'তুমি কোনটা বেছে নেবে: উড়তে পারা নাকি অদৃশ্য হতে পারা?',
+      'তুমি কোনটা বেছে নেবে: কখনো ঘুমাবে না নাকি কখনো খাবে না?',
+      'তুমি কোনটা বেছে নেবে: ভবিষ্যৎ জানা নাকি অতীত বদলানো?',
+      'তুমি কোনটা বেছে নেবে: বিখ্যাত হওয়া নাকি ধনী হওয়া?',
+      'তুমি কোনটা বেছে নেবে: সমুদ্র নাকি পাহাড়ে বেড়াতে যাবে?'
     ],
     never: [
-      'আমি কখনোই বৃষ্টিতে নাচিনি 🌧️💃',
-      'আমি কখনোই সুশি খাইনি 🍣',
-      'আমি কখনোই একা ঘুরতে যাইনি 🎒',
-      'আমি কখনোই ভূতের গল্প বিশ্বাস করিনি 👻',
-      'আমি কখনোই রাত ৩টা পর্যন্ত জেগে থাকিনি 🌙'
+      'আমি কখনোই বৃষ্টিতে নাচিনি',
+      'আমি কখনোই সুশি খাইনি',
+      'আমি কখনোই একা ঘুরতে যাইনি',
+      'আমি কখনোই ভূতের গল্প বিশ্বাস করিনি',
+      'আমি কখনোই রাত ৩টা পর্যন্ত জেগে থাকিনি'
     ],
     riddle: [
-      'ধাঁধা: যত ছোট, তত বেশি দাম — কী? 💎',
-      'ধাঁধা: যা আছে কিন্তু দেখা যায় না — কী? 🌬️',
-      'ধাঁধা: যার মুখ আছে কিন্তু কথা বলে না — কী? 🕰️',
-      'ধাঁধা: যত এগোও, তত পিছিয়ে যাও — কী? 🏃',
-      'ধাঁধা: সবচেয়ে মিষ্টি জিনিস যা কেউ চুরি করতে পারে না — কী? 😊'
+      'ধাঁধা: যত ছোট, তত বেশি দাম — কী?',
+      'ধাঁধা: যা আছে কিন্তু দেখা যায় না — কী?',
+      'ধাঁধা: যার মুখ আছে কিন্তু কথা বলে না — কী?',
+      'ধাঁধা: যত এগোও, তত পিছিয়ে যাও — কী?',
+      'ধাঁধা: সবচেয়ে মিষ্টি জিনিস যা কেউ চুরি করতে পারে না — কী?'
     ],
     compliment: [
-      'তোমার হাসি সত্যিই সুন্দর! 😊✨',
-      'তোমার সাথে কথা বলতে খুব ভালো লাগে! 💬💖',
-      'তুমি বেশ মজার একজন! 🎉',
-      'তোমার ভাইব এত সুন্দর, একটু তো ছড়িয়ে দাও! 🔥',
-      'তুমি সত্যিকারের একজন ভালো বন্ধু! 🤗'
+      'তোমার হাসি সত্যিই সুন্দর!',
+      'তোমার সাথে কথা বলতে খুব ভালো লাগে!',
+      'তুমি বেশ মজার একজন!',
+      'তোমার ভাইব এত সুন্দর, একটু তো ছড়িয়ে দাও!',
+      'তুমি সত্যিকারের একজন ভালো বন্ধু!'
     ],
     joke: [
-      'জোকস: ডাক্তার বললেন — প্রতিদিন হাঁটবেন। আমি টিভির রিমোট হাতে নিয়ে হাঁটতে শুরু করলাম! 📺😂',
-      'জোকস: বন্ধুকে বললাম — আমি ২ ঘণ্টা পড়েছি। বন্ধু বলল — কত পাতা? আমি বললাম — ২ পাতা! 📖😅',
-      'জোকস: মা বললেন — মোবাইল ছাড়ো। আমি বললাম — মা, এটা তো মোবাইল না, এটা আমার হার্টবিট! 📱❤️',
-      'জোকস: শিক্ষক বললেন — ভবিষ্যতে কী হতে চাও? আমি বললাম — অদৃশ্য! 👻😂',
-      'জোকস: আমার GPA ৫.০ — গ্রেড পয়েন্ট অফ অ্যাটেনডেন্স! 🎓😜'
+      'জোকস: ডাক্তার বললেন — প্রতিদিন হাঁটবেন। আমি টিভির রিমোট হাতে নিয়ে হাঁটতে শুরু করলাম!',
+      'জোকস: বন্ধুকে বললাম — আমি ২ ঘণ্টা পড়েছি। বন্ধু বলল — কত পাতা? আমি বললাম — ২ পাতা!',
+      'জোকস: মা বললেন — মোবাইল ছাড়ো। আমি বললাম — মা, এটা তো মোবাইল না, এটা আমার হার্টবিট!',
+      'জোকস: শিক্ষক বললেন — ভবিষ্যতে কী হতে চাও? আমি বললাম — অদৃশ্য!',
+      'জোকস: আমার GPA ৫.০ — গ্রেড পয়েন্ট অফ অ্যাটেনডেন্স!'
     ]
   };
   function playfulMessage(type) {
