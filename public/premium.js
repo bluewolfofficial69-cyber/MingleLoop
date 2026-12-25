@@ -225,7 +225,7 @@ window.Premium = (() => {
   const seen = new IntersectionObserver(list => list.forEach(({ target: v, isIntersecting }) => {
     if (isIntersecting) {
       if (v.src) return;
-      const live = !!v.closest(LIVE);
+      const live = true; // only on-screen videos are loaded
       v.autoplay = v.loop = live;
       v.src = live ? v.dataset.src.split('#')[0] : v.dataset.src;
       if (live) v.play().catch(() => {});
@@ -236,7 +236,7 @@ window.Premium = (() => {
 
   const swap = img => {
     const src = img.getAttribute('src') || '';
-    if (!VIDEO.test(src) || !(img.closest(AVATAR) || img.parentElement?.id === 'mobileAvatar')) return;
+    if (!VIDEO.test(src) || !(/^\/uploads\/avatar_/.test(src) || img.closest(AVATAR) || img.parentElement?.id === 'mobileAvatar')) return;
     const v = document.createElement('video');
     Object.assign(v, { muted: true, playsInline: true, preload: 'auto', className: 'av-video' });
     v.dataset.src = src.includes('#') ? src : src + '#t=0.1';

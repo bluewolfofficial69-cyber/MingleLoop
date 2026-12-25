@@ -270,6 +270,7 @@
     socket.on('game:invite-failed', ({ reason }) => toast('Invite failed: ' + reason));
     socket.on('game:invite-received', ({ roomId, gameType, from }) => {
       pendingInvite = { roomId, gameType, inviterId: from.id };
+      $('#inviteNotif .invite-icon').innerHTML = avatarHtml(from);
       $('#inviteNotifText').textContent = `${from.displayName} invites you to ${GAMES[gameType]?.[0] || gameType}`;
       $('#inviteNotif').classList.remove('hidden');
     });
@@ -462,7 +463,7 @@
       const el = document.createElement('div');
       el.className = 'req-item';
       el.innerHTML = `
-        <div class="avatar small" style="background:${r.avatar_color}">${r.display_name[0].toUpperCase()}</div>
+        ${miniAvatar(r)}
         <div style="flex:1">
           <div class="friend-name">${escapeHtml(r.display_name)}</div>
           <div class="friend-status">@${escapeHtml(r.username)} wants to be friends</div>
