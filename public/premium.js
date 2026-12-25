@@ -65,6 +65,20 @@ window.Premium = (() => {
     seen.observe(s);
     return s;
   };
+  window.emojiIcon = custom;
+  // long lists are drawn 40 at a time, so any number of imports stays light
+  window.pagedList = (box, items, draw) => {
+    let shown = 0;
+    const more = make('button', '', 'More ▾'); more.type = 'button';
+    const next = () => {
+      more.remove();
+      box.append(...items.slice(shown, shown += 40).map(draw));
+      if (shown < items.length) box.append(more);
+    };
+    more.onclick = () => { next(); box.dispatchEvent(new Event('paged', { bubbles: true })); };
+    box.replaceChildren();
+    next();
+  };
   function tag(nameEl, p) {
     if (!nameEl) return;
     nameEl.querySelectorAll('.p-badges').forEach(e => e.remove());
@@ -132,14 +146,15 @@ window.Premium = (() => {
   };
   const showChoices = imported => {
     box.querySelectorAll('.p-pack').forEach(pack => {
-      pack.replaceChildren(...['verified', ...imported.map(x => x.url)].map(name => {
+      window.pagedList(pack, ['verified', ...imported.map(x => x.url)], name => {
         const b = make('button'); b.type = 'button'; b.dataset.badge = name; b.append(custom(name, true));
         b.onclick = () => toggle(pack.dataset.slot, name);
         return b;
-      }));
+      });
     });
     mark();
   };
+  box.addEventListener('paged', () => mark());
   showChoices([]);
   q('#pImport').onclick = async () => {
     q('#pImport').disabled = true;
@@ -151,6 +166,7 @@ window.Premium = (() => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       showChoices(data.badges);
+      document.dispatchEvent(new Event('emoji:imported'));
       q('#pMsg').textContent = `${data.added} added. Tap to choose, then Save changes.`;
     } catch (e) { q('#pMsg').textContent = e.message; }
     q('#pImport').disabled = false;
@@ -299,8 +315,11 @@ window.Premium = (() => {
     'Call of Duty Mobile': 'person-rifle', 'Valorant': 'bullseye', 'GTA V': 'car', 'Fortnite': 'parachute-box', 'Clash of Clans': 'chess-rook',
     'eFootball': 'futbol', 'EA FC': 'futbol', 'Genshin Impact': 'wand-sparkles', 'League of Legends': 'khanda', 'Counter-Strike 2': 'crosshairs', 'Among Us': 'user-secret' };
   const el = (tag, props) => Object.assign(document.createElement(tag), props);
-  const icon = g => g.img ? el('img', { src: g.img, alt: g.n, title: g.n, className: 'gc-icon' })
-    : el('i', { title: g.n, className: `gc-icon fas fa-${POPULAR[g.n] || 'gamepad'}` });
+  const icon = (g, still) => {
+    if (g.img?.startsWith('data:')) return el('img', { src: g.img, alt: g.n, title: g.n, className: 'gc-icon' });
+    if (g.img) { const s = window.emojiIcon(g.img, still); s.classList.add('gc-icon'); s.title = g.n; return s; }
+    return el('i', { title: g.n, className: `gc-icon fas fa-${POPULAR[g.n] || 'gamepad'}` });
+  };
   const load = async id => (await (await fetch(`/api/collection/${id}`)).json()).games || [];
 
   window.showCollection = async (id, box) => {
@@ -308,7 +327,7 @@ window.Premium = (() => {
     box.querySelectorAll('.gc').forEach(e => e.remove());
     if (!games.length) return;
     const wrap = el('details', { className: 'gc' }), head = el('summary'), icons = el('span');
-    icons.append(...games.slice(0, 3).map(icon));
+    icons.append(...games.slice(0, 3).map(g => icon(g)));
     if (games.length > 3) icons.append(el('b', { textContent: `+${games.length - 3}` }));
     head.append(el('span', { textContent: 'Game Collection' }), icons);
     wrap.append(head, ...games.map(g => { const row = el('p'); row.append(icon(g), el('span', { textContent: g.n })); return row; }));
@@ -322,35 +341,39 @@ window.Premium = (() => {
   const options = el('datalist', { id: 'gcPopular' });
   options.append(...Object.keys(POPULAR).map(value => el('option', { value })));
   name.setAttribute('list', 'gcPopular');
-  const file = el('input', { type: 'file', accept: 'image/*' });
+  const picker = el('div', { className: 'p-pack' });
+  let picked = '';
+  const mark = () => picker.querySelectorAll('[data-url]').forEach(b => b.classList.toggle('selected', b.dataset.url === picked));
+  picker.addEventListener('paged', mark);
+  const drawPicker = urls => window.pagedList(picker, urls, url => {
+    const b = el('button', { type: 'button' });
+    b.dataset.url = url;
+    b.append(window.emojiIcon(url, true));
+    b.onclick = () => { picked = picked === url ? '' : url; mark(); };
+    return b;
+  });
+  const loadPicker = async () => drawPicker((await (await fetch('/api/emoji')).json()).urls || []);
+  document.addEventListener('emoji:imported', () => loadPicker());
   const add = el('button', { type: 'button', textContent: 'Add game', className: 'p-editbtn' });
-  box.append(el('legend', { textContent: 'Game Collection' }), list, name, options, el('label', { textContent: 'Your own icon (optional)' }), file, add);
+  box.append(el('legend', { textContent: 'Game Collection' }), list, name, options, el('label', { textContent: 'Icon from imported emoji (optional)' }), picker, add);
   form.querySelector('[type="submit"]').before(box);
 
   const draw = () => list.replaceChildren(...games.map((g, i) => {
     const b = el('button', { type: 'button', className: 'gc-chip' });
-    b.append(icon(g), ` ${g.n} ✕`);
+    b.append(icon(g, true), ` ${g.n} ✕`);
     b.onclick = () => { games.splice(i, 1); changed = true; draw(); };
     return b;
   }));
-  const addGame = async () => {
+  const addGame = () => {
     const n = name.value.trim();
     if (!n || games.length >= 12) return;
-    let img = '';
-    if (file.files[0]) {
-      const src = await createImageBitmap(file.files[0]).catch(() => null);
-      if (src) {
-        const c = el('canvas', { width: 48, height: 48 }), k = Math.max(48 / src.width, 48 / src.height);
-        c.getContext('2d').drawImage(src, (48 - src.width * k) / 2, (48 - src.height * k) / 2, src.width * k, src.height * k);
-        img = c.toDataURL('image/webp', 0.8);
-      }
-    }
-    games.push({ n, img }); changed = true; name.value = ''; file.value = ''; draw();
+    games.push({ n, img: picked }); changed = true; name.value = ''; picked = ''; mark(); draw();
   };
   add.onclick = addGame;
   name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addGame(); } });
   document.getElementById('editProfileBtn').addEventListener('click', async () => {
-    changed = false; box.disabled = true;
+    changed = false; box.disabled = true; picked = '';
+    loadPicker().catch(() => {});
     try {
       games = await load((await (await fetch('/api/me')).json()).user.id);
       box.disabled = false;
