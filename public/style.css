@@ -174,7 +174,7 @@ button { font-family: inherit; }
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar.tiny { width: 34px; height: 34px; border-radius: 10px; font-size: 14px; }
-.avatar.small { width: 44px; height: 44px; border-radius: 14px; font-size: 18px; margin: 0; }
+.avatar.small { width: 44px; height: 44px; border-radius: 50%; font-size: 18px; margin: 0; }
 .online-dot {
   position: absolute; bottom: -3px; right: -3px;
   width: 16px; height: 16px; border-radius: 50%;
@@ -458,6 +458,7 @@ button { font-family: inherit; }
   background: rgba(12,18,32,0.45); flex-shrink: 0;
 }
 .dm-actions { margin-left: auto; display: flex; gap: 6px; }
+.dm-actions [hidden] { display: none; } /* .icon-btn sets display:flex, which would otherwise override [hidden] */
 .dm-name { font-weight: 700; font-size: 14px; }
 .dm-status { font-size: 11px; color: var(--text-mute); }
 

@@ -111,7 +111,10 @@ window.Premium = (() => {
     if (p.owner && p.row?.length) {
       const row = make('div', 'p-badges p-rowbadges');
       row.append(...p.row.map(u => custom(u)));
-      nameEl?.after(row);
+      // the username sits right under the name; badges go under that, not between them
+      const afterName = nameEl?.nextElementSibling;
+      const anchor = (afterName?.id === 'profUsername' || afterName?.classList.contains('ig-user')) ? afterName : nameEl;
+      anchor?.after(row);
     }
     // thought bubble sits beside the avatar
     if (p.status) (avatarEl?.closest('.ig-ring') || avatarEl)?.after(make('div', 'p-status', p.status));
