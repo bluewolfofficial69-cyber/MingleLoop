@@ -202,10 +202,11 @@
     const res = await fetch(`/api/profile/${(await me.json()).id}`);
     if (!res.ok) return;
     const { user: u, friends, views, posts, perks } = await res.json();
-    myStats.replaceChildren(stat(posts.length, 'Posts'), stat(friends, 'Friends'), stat(views ?? 0, 'Views'));
+    myStats.replaceChildren(stat(posts.length, 'Posts'), stat(friends, 'Friends'));
     myCover.replaceChildren(coverBox(u), coverBtn, coverInput);
     myExtra.replaceChildren(postTabs(posts));
     myLinks.replaceChildren(details(u));
+    window.showCollection?.(u.id, myLinks);
     window.Premium.decorate(page, $('#profDisplayName'), perks, page.querySelector('#profAvatar'));
 
   }
@@ -245,7 +246,6 @@
 
     const stats = el('div', 'profile-stats');
     stats.append(stat(friend ? posts.length : '–', 'Posts'), stat(friends, 'Friends'));
-    if (views !== null) stats.append(stat(views, 'Views'));
     const head = el('div', 'ig-head');
     head.append(ring(avatar(u)), stats);
 
@@ -255,6 +255,7 @@
     const likes = (u.interests || '').split(',').map(t => t.trim()).filter(Boolean).join(' • ');
     if (likes) bio.append(el('p', 'interests', likes));
     bio.append(details(u));
+    window.showCollection?.(id, bio);
 
     const nodes = [top, coverBox(u), head, bio,
       friend ? postTabs(posts) : el('p', 'empty', 'Add as a friend to see their posts.')];

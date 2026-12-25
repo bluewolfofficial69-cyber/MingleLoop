@@ -292,3 +292,76 @@ window.Premium = (() => {
   document.getElementById('editForm').addEventListener('reset', () => { label.hidden = true; });
   document.addEventListener('profile:saved', () => { label.hidden = true; });
 })();
+
+// Game collection. Icons are generic by genre; people can add their own picture.
+(() => {
+  const POPULAR = { 'Free Fire': 'fire', 'PUBG Mobile': 'crosshairs', 'Minecraft': 'hammer', 'Roblox': 'cubes', 'Mobile Legends': 'shield-halved',
+    'Call of Duty Mobile': 'person-rifle', 'Valorant': 'bullseye', 'GTA V': 'car', 'Fortnite': 'parachute-box', 'Clash of Clans': 'chess-rook',
+    'eFootball': 'futbol', 'EA FC': 'futbol', 'Genshin Impact': 'wand-sparkles', 'League of Legends': 'khanda', 'Counter-Strike 2': 'crosshairs', 'Among Us': 'user-secret' };
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const icon = g => g.img ? el('img', { src: g.img, alt: g.n, title: g.n, className: 'gc-icon' })
+    : el('i', { title: g.n, className: `gc-icon fas fa-${POPULAR[g.n] || 'gamepad'}` });
+  const load = async id => (await (await fetch(`/api/collection/${id}`)).json()).games || [];
+
+  window.showCollection = async (id, box) => {
+    const games = await load(id).catch(() => []);
+    box.querySelectorAll('.gc').forEach(e => e.remove());
+    if (!games.length) return;
+    const wrap = el('details', { className: 'gc' }), head = el('summary'), icons = el('span');
+    icons.append(...games.slice(0, 3).map(icon));
+    if (games.length > 3) icons.append(el('b', { textContent: `+${games.length - 3}` }));
+    head.append(el('span', { textContent: 'Game Collection' }), icons);
+    wrap.append(head, ...games.map(g => { const row = el('p'); row.append(icon(g), el('span', { textContent: g.n })); return row; }));
+    box.append(wrap);
+  };
+
+  let games = [], changed = false;
+  const form = document.getElementById('editForm');
+  const box = el('fieldset', { className: 'p-edit' });
+  const list = el('div'), name = el('input', { placeholder: 'Pick or type a game', maxLength: 30 });
+  const options = el('datalist', { id: 'gcPopular' });
+  options.append(...Object.keys(POPULAR).map(value => el('option', { value })));
+  name.setAttribute('list', 'gcPopular');
+  const file = el('input', { type: 'file', accept: 'image/*' });
+  const add = el('button', { type: 'button', textContent: 'Add game', className: 'p-editbtn' });
+  box.append(el('legend', { textContent: 'Game Collection' }), list, name, options, el('label', { textContent: 'Your own icon (optional)' }), file, add);
+  form.querySelector('[type="submit"]').before(box);
+
+  const draw = () => list.replaceChildren(...games.map((g, i) => {
+    const b = el('button', { type: 'button', className: 'gc-chip' });
+    b.append(icon(g), ` ${g.n} ✕`);
+    b.onclick = () => { games.splice(i, 1); changed = true; draw(); };
+    return b;
+  }));
+  const addGame = async () => {
+    const n = name.value.trim();
+    if (!n || games.length >= 12) return;
+    let img = '';
+    if (file.files[0]) {
+      const src = await createImageBitmap(file.files[0]).catch(() => null);
+      if (src) {
+        const c = el('canvas', { width: 48, height: 48 }), k = Math.max(48 / src.width, 48 / src.height);
+        c.getContext('2d').drawImage(src, (48 - src.width * k) / 2, (48 - src.height * k) / 2, src.width * k, src.height * k);
+        img = c.toDataURL('image/webp', 0.8);
+      }
+    }
+    games.push({ n, img }); changed = true; name.value = ''; file.value = ''; draw();
+  };
+  add.onclick = addGame;
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addGame(); } });
+  document.getElementById('editProfileBtn').addEventListener('click', async () => {
+    changed = false; box.disabled = true;
+    try {
+      games = await load((await (await fetch('/api/me')).json()).user.id);
+      box.disabled = false;
+    } catch { games = []; }
+    draw();
+  });
+  form.addEventListener('submit', async () => {
+    if (!changed) return;
+    changed = false;
+    const res = await fetch('/api/me/games', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ games }) });
+    if (res.ok) document.dispatchEvent(new Event('profile:saved'));
+    else alert('Could not save your games');
+  });
+})();

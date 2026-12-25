@@ -91,3 +91,23 @@ video.av-video { width: 100%; height: 100%; object-fit: cover; border-radius: in
 /* row badges: 3 across, 3 down */
 .p-badges.p-rowbadges { display: grid; grid-template-columns: repeat(3, 24px); gap: 8px; width: fit-content; padding: 8px; justify-items: center; }
 .p-rowbadges .p-badge { width: 24px; height: 24px; }
+
+/* Discord-style profile: clear badges, name > username > badges, dark content panels */
+.p-badges.p-rowbadges { background: none; border: 0; box-shadow: none; padding: 2px 0; align-self: flex-start; }
+.p-card .profile-info { display: flex; flex-direction: column; background: none; border-radius: 0; padding: 4px 2px; }
+.p-card .profile-info > * { order: 3; }
+.p-card .profile-info > h3 { order: 0; color: #fff; margin: 0; }
+.p-card .profile-info > #profUsername { order: 1; color: #dbdee1; margin: 0 0 4px; }
+.p-card .profile-info > .p-rowbadges { order: 2; margin: 4px 0 8px; }
+.p-card .profile-info > .bio, .p-card .ig-bio > p:not(.interests) { background: rgba(0,0,0,.45); border-radius: 12px; padding: 12px; margin: 6px 0; max-width: none; }
+#view-profile .p-card .my-stats { background: rgba(0,0,0,.35); border-radius: 12px; padding: 8px 0; }
+.p-card .ig-actions button:first-child { background: color-mix(in srgb, var(--p1) 45%, #5865f2); border-color: transparent; color: #fff; }
+.p-card .ig-actions button { border-radius: 8px; }
+
+.gc { background: rgba(0,0,0,.45); border-radius: 12px; padding: 12px; margin: 8px 0; text-align: left; }
+.gc summary { display: flex; justify-content: space-between; align-items: center; list-style: none; font-weight: 700; font-size: 13px; }
+.gc summary span:last-child { display: flex; gap: 6px; align-items: center; }
+.gc p { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; }
+.gc-icon { width: 28px; height: 28px; border-radius: 7px; object-fit: cover; background: #404249; display: inline-grid; place-items: center; color: #fff; font-style: normal; }
+i.gc-icon::before { line-height: 1; }
+.gc-chip { margin: 3px; padding: 5px 8px; border: 0; border-radius: 8px; background: #404249; color: #fff; }
