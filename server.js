@@ -14,7 +14,8 @@ const { joinQueue, removeFromQueue, getRoom, endRoom, findRoomBySocket, queueSiz
 const { createGameRoom, getGame, endGame, makeMove, gamesOf, explode } = require('./games');
 
 const PORT = process.env.PORT || 3000;
-const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
+// uploads live beside the database, so a mounted /data volume keeps both
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(path.dirname(require('./db').name), 'uploads');
 
 try {
   if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -424,6 +425,7 @@ io.on('connection', (socket) => {
     ack(u && !u.banned && u.id !== userId ? [card(u)] : []);
   });
 
+  socket.on('alive', done => typeof done === 'function' && done());
   socket.on('dm:history', ({ withUserId, limit } = {}) => {
     withUserId = +withUserId;
     if (!withUserId || !canDm(withUserId)) return;
