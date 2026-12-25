@@ -1,0 +1,53 @@
+/* Profile-matched UI: flat dark cards, blurple actions */
+:root{--p-bg:#232428;--p-card:#17181a;--p-line:#3a3c42;--p-acc:#5865f2;--p-dim:#b5bac1;--p-grad:linear-gradient(100deg,#ffe08a,#f6a6cf 55%,#b9a7ff)}
+
+/* buttons everywhere */
+.btn-primary,.btn-ghost,.seg-btn{border-radius:12px;font-weight:700;min-height:42px;transition:transform .12s,filter .12s}
+.btn-primary{background:var(--p-acc);border:1px solid #ffffff1f;box-shadow:inset 0 1px 0 #ffffff26}
+.btn-primary:hover{transform:none;box-shadow:inset 0 1px 0 #ffffff26;filter:brightness(1.1)}
+.btn-ghost{background:#313236;border:1px solid var(--p-line)}
+.btn-primary:active,.btn-ghost:active,.moment:active,.friend-item:active{transform:scale(.97)}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* chats */
+#view-friends{background:var(--p-bg)}
+#view-friends>.chat-header{display:none}
+.chat-stats{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 14px 4px;padding:14px 0;background:var(--p-card);border-radius:18px;text-align:center;flex-shrink:0}
+.chat-stats b{display:block;font-size:22px;font-weight:800}
+.chat-stats span{font-size:13px;color:var(--p-dim)}
+#view-friends .tray{padding:10px 14px;gap:12px}
+#view-friends .moment.add{flex-basis:78px;height:78px;border:1px solid var(--p-line);border-radius:22px;background:var(--p-card);font-weight:700;font-size:12px}
+#view-friends .moment.add::before{content:"+";display:block;font-size:24px;line-height:1.1;background:var(--p-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+#view-friends .moment.story .avatar{outline:2px solid #f6a6cf}
+#view-friends .add-friend{margin:6px 14px 0;gap:10px}
+#view-friends .add-friend input{background:var(--p-card);border:1px solid var(--p-line);border-radius:14px;padding:13px 16px}
+#view-friends .add-friend input:focus{border-color:var(--p-acc)}
+#view-friends .add-friend button{width:48px;border-radius:14px;background:var(--p-acc)}
+#view-friends .seg{background:none;padding:0;margin:14px 14px 6px}
+#view-friends .seg-btn{flex:0;text-align:left;white-space:nowrap;background:none;padding:0 2px;font-size:17px;min-height:30px}
+#view-friends .seg-btn i{color:#f6a6cf;margin-right:4px}
+#view-friends .friend-item{background:var(--p-card);border:1px solid transparent;border-radius:18px;margin:0 14px 10px;padding:13px;gap:12px}
+#view-friends .friend-item.active{border-color:var(--p-acc)}
+#view-friends .friend-item .avatar{width:52px;height:52px}
+#view-friends .friend-name{font-weight:800;font-size:15px}
+#view-friends .friend-preview{color:var(--p-dim)}
+#view-friends .unread{background:var(--p-acc);border-radius:8px}
+#view-friends #friendsList>.empty{margin:4px 14px;padding:34px 20px;background:var(--p-card);border-radius:18px;text-align:center;color:var(--p-dim)}
+
+/* group photo */
+.grp-pp{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;overflow:hidden;background:var(--p-acc);font-weight:800;flex-shrink:0}
+.grp-pp img{width:100%;height:100%;object-fit:cover}
+.grp-pp-btn{background:none!important;border:0!important;padding:0!important;position:relative}
+.grp-pp-btn::after{content:"📷";position:absolute;right:-4px;bottom:-2px;font-size:12px}
+.grp-row{display:flex!important;align-items:center;gap:12px;text-align:left}
+
+/* profile style on every screen */
+*:not(i){font-family:Figtree,'Hind Siliguri',sans-serif}
+#view-status,#view-profile,.grp-full{background:var(--p-bg)}
+.game-card,.post,.memory-card,.user-row,.req-item,.grp-row,.auth-card,.profile-card{background:var(--p-card)!important;border:1px solid transparent!important;border-radius:18px!important;box-shadow:none!important}
+.modal-card,.sheet-card{background:var(--p-bg);border-radius:22px;border:1px solid var(--p-line)}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),textarea,select{background:var(--p-card);border:1px solid var(--p-line);border-radius:14px;color:#f2f3f5}
+input:focus,textarea:focus,select:focus{border-color:var(--p-acc)}
+.grp-new,.grp-main,.grp-full form>button,.game-btn,.upload-btn,.next-stranger-btn,.nick-btn{background:#313236;border:1px solid var(--p-line);border-radius:12px;color:#fff;font-weight:700;min-height:42px}
+.grp-new,.grp-main,.grp-full form>button[type=submit],.next-stranger-btn{background:var(--p-acc)}
+.grp-top button:not(.grp-pp-btn),.icon-btn,.modal-close{border-radius:12px;background:#313236;border:1px solid var(--p-line)}

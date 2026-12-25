@@ -348,9 +348,33 @@
     }));
   }
 
+  const face = g => {
+    const a = el('span', 'grp-pp', g.avatar_url ? '' : g.name[0].toUpperCase());
+    if (g.avatar_url) { const i = el('img'); i.src = g.avatar_url; i.alt = ''; a.append(i); }
+    return a;
+  };
+  const changePhoto = g => {
+    const pick = el('input'); pick.type = 'file'; pick.accept = 'image/*';
+    pick.onchange = async () => {
+      const fd = new FormData(); fd.append('photo', pick.files[0], 'photo');
+      try {
+        const res = await fetch('/api/photo', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        await api(`/api/groups/${g.id}/photo`, { url: data.url });
+        chat({ ...g, avatar_url: data.url });
+      } catch (e) { alert(e.message); }
+    };
+    pick.click();
+  };
+
   function chat(g) {
     const top = open(g.name), log = el('div', 'grp-log'), form = el('form'), input = el('input');
     const me = screen;
+    const pp = btn('grp-pp-btn', '', () => changePhoto(g));
+    pp.setAttribute('aria-label', 'Change group photo');
+    pp.append(face(g));
+    top.children[0].after(pp);
     top.append(btn('', 'Add', () => {
       open(`Add to ${g.name}`);
       const list = picker(friends);
@@ -446,7 +470,11 @@
     try {
       const data = await api('/api/groups');
       friends = data.friends;
-      panel.replaceChildren(btn('grp-new', '+ New group', create), ...data.groups.map(g => btn('grp-row', `${g.name} · ${g.size} members`, () => chat(g))));
+      panel.replaceChildren(btn('grp-new', '+ New group', create), ...data.groups.map(g => {
+        const row = btn('grp-row', '', () => chat(g));
+        row.append(face(g), el('span', '', `${g.name} · ${g.size} members`));
+        return row;
+      }));
     } catch {}
   }
   document.querySelectorAll('[data-view="friends"]').forEach(b => b.addEventListener('click', load));
