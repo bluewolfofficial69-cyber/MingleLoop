@@ -196,6 +196,7 @@
       if (!contacts.some(c => msg.room.split('-').includes(String(c.id))) || !visible) loadFriends();
     });
     socket.on('dm:history', ({ withUserId, messages, more }) => {
+      dmCache.set(withUserId, messages);
       if (currentDmFriend && currentDmFriend.id === withUserId) {
         const box = $('#dmMessages');
         // stay at the same place if the person was reading older messages
@@ -481,6 +482,17 @@
     loadFriendRequests(); loadFriends();
   }
   let dmLimit = 50;
+  const dmCache = new Map(); // last seen messages, shown at once while fresh ones load
+  // phones freeze the connection in the background; check it on return
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !socket) return;
+    const refresh = () => { if (currentDmFriend) askHistory(currentDmFriend.id); };
+    if (!socket.connected) { socket.connect(); return refresh(); }
+    socket.timeout(3000).emit('alive', err => {
+      if (err) { socket.disconnect(); socket.connect(); }
+      refresh();
+    });
+  });
   function askHistory(withUserId) { socket.emit('dm:history', { withUserId, limit: dmLimit }); }
   function openDm(friend) {
     dmLimit = 50;
@@ -502,6 +514,9 @@
     $('#dmStatus').textContent = statusText(friend);
     $('#dmIdentity').dataset.uid = friend.id;
     $('#dmMessages').innerHTML = '';
+    const cached = dmCache.get(friend.id);
+    if (cached) cached.forEach(renderDmMessage);
+    else $('#dmMessages').innerHTML = '<p class="empty">Loading messages…</p>';
     askHistory(friend.id);
     $('.dm-pane').classList.add('mobile-active');
   }

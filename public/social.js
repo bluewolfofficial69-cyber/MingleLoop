@@ -247,17 +247,18 @@
     const stats = el('div', 'profile-stats');
     stats.append(stat(posts.length, 'Posts'), stat(friends, 'Friends'));
     const head = el('div', 'ig-head');
-    head.append(ring(avatar(u)), stats);
+    head.append(ring(avatar(u)));
 
+    // same order as the own profile: stats, name, username, bio, interests, joined, links
     const bio = el('div', 'ig-bio');
-    bio.append(el('h3', '', u.display_name));
-    if (u.bio) bio.append(el('p', '', u.bio));
+    bio.append(el('h3', '', u.display_name), el('p', 'ig-user', '@' + u.username), el('p', 'ig-about', u.bio || 'No bio yet.'));
     const likes = (u.interests || '').split(',').map(t => t.trim()).filter(Boolean).join(' • ');
     if (likes) bio.append(el('p', 'interests', likes));
+    if (u.created_at) bio.append(el('p', 'ig-joined', 'Joined ' + new Date(u.created_at * 1000).toLocaleDateString()));
     bio.append(details(u));
     window.showCollection?.(id, bio);
 
-    const nodes = [top, coverBox(u), head, bio,
+    const nodes = [top, coverBox(u), head, stats, bio,
       postTabs(posts)];
     open(...nodes);
     card.classList.add('ig-card');
