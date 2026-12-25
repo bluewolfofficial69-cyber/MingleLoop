@@ -47,3 +47,10 @@
 
 .p-verified { color: #3b9dff; font-size: 18px; }
 .p-rowbadges { display: flex; width: fit-content; margin: 4px 0; }
+
+/* one see-through badge right after the name, like a blue tick */
+h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { display: inline-flex; flex-shrink: 0; background: none; border: 0; box-shadow: none; padding: 0; margin-left: 2px; }
+.p-badges .p-badge, .p-badges .p-badge > * { background: transparent; border: 0; box-shadow: none; }
+/* Nitro-style row: small icons close together in one dark rounded strip */
+.p-badges.p-rowbadges { display: flex; width: fit-content; max-width: 100%; gap: 6px; padding: 5px 8px; margin: 6px 0; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); }
+.p-rowbadges .p-badge { width: 20px; height: 20px; }

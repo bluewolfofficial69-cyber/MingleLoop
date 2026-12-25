@@ -70,7 +70,7 @@ window.Premium = (() => {
     <div class="p-row"><label>Theme top<input type="color" id="pTheme1"></label><label>Theme bottom<input type="color" id="pTheme2"></label></div>
     ${select('pFrame', 'Profile border', ['white', 'none'])}
     ${select('pFont', 'Name style', ['default', 'script', 'gothic', 'mono'])}
-    <div class="p-owner"><label>Name badge (max 3)</label><div class="p-pack" data-slot="badges"></div>
+    <div class="p-owner"><label>Name badge (only 1)</label><div class="p-pack" data-slot="badges"></div>
       <label>Row under name (max 8)</label><div class="p-pack" data-slot="row"></div>
       <input id="pLink" placeholder="t.me/addemoji/PackName"><button type="button" id="pImport"><i class="fab fa-telegram"></i> Import premium emoji from Telegram</button>
       <label>Custom icon<input type="file" id="pIcon" accept="image/png,image/jpeg,image/gif,image/webp"></label>
@@ -78,11 +78,12 @@ window.Premium = (() => {
   form.querySelector('[type="submit"], .btn-primary').before(box);
   const q = s => box.querySelector(s);
   const chosen = { badges: [], row: [] };
-  const MAX = { badges: 3, row: 8 };
+  const MAX = { badges: 1, row: 8 };
   const mark = () => box.querySelectorAll('.p-pack').forEach(pack => pack.querySelectorAll('[data-badge]')
     .forEach(b => b.classList.toggle('selected', chosen[pack.dataset.slot].includes(b.dataset.badge))));
   const toggle = (slot, name) => {
     if (chosen[slot].includes(name)) chosen[slot] = chosen[slot].filter(x => x !== name);
+    else if (MAX[slot] === 1) chosen[slot] = [name]; // tapping another one swaps it
     else if (chosen[slot].length < MAX[slot]) chosen[slot] = [...chosen[slot], name];
     mark();
   };

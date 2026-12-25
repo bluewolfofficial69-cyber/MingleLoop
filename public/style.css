@@ -1376,3 +1376,14 @@ body { background: #1e1f22; }
 .sheet-react button { background: none; border: 0; font-size: 28px; cursor: pointer; }
 .msg-quote { border-left: 3px solid rgba(255,255,255,.6); background: rgba(0,0,0,.2); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; opacity: .85; }
 .nick-btn { background: none; border: 0; color: var(--text-dim); cursor: pointer; padding: 2px 6px; }
+
+/* flat dark everywhere */
+.mobile-top, .sidebar, .tabbar { background: #1e1f22 !important; border-color: var(--border) !important; box-shadow: none !important; }
+.chat-header, .dm-header { background: #313338; box-shadow: none; }
+.nav-item i, .chat-header h2 i { background: #404249 !important; color: #f2f3f5; }
+.game-icon { background: #404249 !important; }
+.tabbar i { text-shadow: none; filter: none !important; box-shadow: none !important; }
+.my-cover, .profile-cover { background-color: #404249; }
+.pv-tabs .active, .profile-tabs .active { border-color: #5865f2 !important; }
+.ig-tabs button.active { border-bottom-color: #5865f2 !important; }
+.profile-cover { background: #404249; }

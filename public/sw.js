@@ -1,5 +1,5 @@
 // Network first, so a new deploy shows up at once; cache is only the offline fallback.
-const CACHE = 'mingleloop-v50';
+const CACHE = 'shadelink-v54';
 const SHELL = ['/', '/app.js', '/premium.js', '/premium.css', '/arena.js', '/gameui.js', '/race.js', '/g3.js', '/escape.js', '/social.js', '/bangla.js', '/pwa.js', '/style.css', '/logo.png', '/icon-192.png', '/manifest.json', '/offline.html'];
 
 self.addEventListener('install', e => {
@@ -29,7 +29,7 @@ self.addEventListener('fetch', e => {
 
 self.addEventListener('push', e => {
   const { title, body } = e.data?.json() || {};
-  e.waitUntil(self.registration.showNotification(title || 'MingleLoop', { body, icon: '/icon-192.png', tag: title }));
+  e.waitUntil(self.registration.showNotification(title || 'ShadeLink', { body, icon: '/icon-192.png', tag: title }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
