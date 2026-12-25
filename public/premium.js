@@ -114,14 +114,14 @@ window.Premium = (() => {
     ${select('pFrame', 'Profile border', ['white', 'none'])}
     ${select('pFont', 'Name style', ['default', 'script', 'gothic', 'mono'])}
     <div class="p-owner"><label>Name badge (only 1)</label><div class="p-pack" data-slot="badges"></div>
-      <label>Row under name (max 8)</label><div class="p-pack" data-slot="row"></div>
+      <label>Badges under name (max 9, 3 per row)</label><div class="p-pack" data-slot="row"></div>
       <input id="pLink" placeholder="t.me/addemoji/PackName"><button type="button" id="pImport"><i class="fab fa-telegram"></i> Import premium emoji from Telegram</button>
       <label>Custom icon<input type="file" id="pIcon" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <small id="pMsg"></small></div>`;
   form.querySelector('[type="submit"], .btn-primary').before(box);
   const q = s => box.querySelector(s);
   const chosen = { badges: [], row: [] };
-  const MAX = { badges: 1, row: 8 };
+  const MAX = { badges: 1, row: 9 };
   const mark = () => box.querySelectorAll('.p-pack').forEach(pack => pack.querySelectorAll('[data-badge]')
     .forEach(b => b.classList.toggle('selected', chosen[pack.dataset.slot].includes(b.dataset.badge))));
   const toggle = (slot, name) => {
