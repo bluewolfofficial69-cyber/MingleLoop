@@ -86,6 +86,8 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS groups_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS group_members (group_id INTEGER, user_id INTEGER, UNIQUE(group_id, user_id));
     CREATE TABLE IF NOT EXISTS group_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, user_id INTEGER, text TEXT);`);
+  if (!db.prepare('PRAGMA table_info(groups_chat)').all().some(c => c.name === 'avatar_url'))
+    db.exec('ALTER TABLE groups_chat ADD COLUMN avatar_url TEXT');
   const friendsOf = me => db.prepare(`SELECT u.id, u.display_name AS name FROM friendships f
     JOIN users u ON u.id = CASE WHEN f.user_id = ? THEN f.friend_id ELSE f.user_id END
     WHERE (f.user_id = ? OR f.friend_id = ?) AND f.status = 'accepted'`).all(me, me, me).filter(f => !isBlocked(me, f.id));
@@ -99,7 +101,7 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
 
   app.get('/api/groups', requireAuth, (req, res) => res.json({
     friends: friendsOf(req.user.id),
-    groups: db.prepare(`SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members WHERE group_id=g.id) AS size
+    groups: db.prepare(`SELECT g.id, g.name, g.avatar_url, (SELECT COUNT(*) FROM group_members WHERE group_id=g.id) AS size
       FROM groups_chat g JOIN group_members m ON m.group_id=g.id WHERE m.user_id=? ORDER BY g.id DESC`).all(req.user.id)
   }));
   app.post('/api/groups', requireAuth, (req, res) => {
@@ -109,6 +111,13 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
     db.prepare('INSERT INTO group_members VALUES (?,?)').run(id, req.user.id);
     addMembers(id, req.user.id, req.body.members);
     res.json({ id });
+  });
+  app.post('/api/groups/:id/photo', requireAuth, member, (req, res) => {
+    const url = String(req.body?.url || '');
+    // only a photo this member uploaded
+    if (!new RegExp(`^/uploads/photo_${req.user.id}_\\w+\\.\\w+$`).test(url)) return res.status(400).json({ error: 'Invalid photo' });
+    db.prepare('UPDATE groups_chat SET avatar_url=? WHERE id=?').run(url, +req.params.id);
+    res.json({ ok: true });
   });
   app.post('/api/groups/:id/members', requireAuth, member, (req, res) => { addMembers(+req.params.id, req.user.id, req.body?.members); res.json({ ok: true }); });
   app.post('/api/groups/:id/leave', requireAuth, member, (req, res) => {
