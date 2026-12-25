@@ -54,3 +54,10 @@ h3 .p-badges, .friend-name .p-badges, .dm-name .p-badges { display: inline-flex;
 /* Nitro-style row: small icons close together in one dark rounded strip */
 .p-badges.p-rowbadges { display: flex; width: fit-content; max-width: 100%; gap: 6px; padding: 5px 8px; margin: 6px 0; border-radius: 8px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); }
 .p-rowbadges .p-badge { width: 20px; height: 20px; }
+
+/* whole cover photo, and the profile fills the screen */
+.profile-cover.whole, .p-card .profile-cover.whole, .my-cover .profile-cover.whole, .ig-card .profile-cover.whole { height: auto; max-height: 70vh; background-size: contain; background-position: center; background-repeat: no-repeat; background-color: #000; }
+#view-profile > .chat-header { display: none; }
+#view-profile .profile-view { flex: 1 0 auto; width: 100%; max-width: none; margin: 0; padding-top: 0; border: 0; border-radius: 0; }
+#view-profile .profile-view > .my-cover { width: auto; margin-left: -14px; margin-right: -14px; }
+#view-profile .my-cover .profile-cover { border-radius: 0; }

@@ -174,7 +174,13 @@
   };
   const coverBox = u => {
     const c = el('div', 'profile-cover');
-    if (u.cover_url) c.style.backgroundImage = `url("${u.cover_url}")`;
+    if (u.cover_url) {
+      c.style.backgroundImage = `url("${u.cover_url}")`;
+      // give the box the photo's own shape, so nothing is cut off
+      const probe = new Image();
+      probe.onload = () => { c.classList.add('whole'); c.style.aspectRatio = `${probe.naturalWidth} / ${probe.naturalHeight}`; };
+      probe.src = u.cover_url;
+    }
     return c;
   };
 
