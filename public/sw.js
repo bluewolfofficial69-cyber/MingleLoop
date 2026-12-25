@@ -1,6 +1,6 @@
 // Network first, so a new deploy shows up at once; cache is only the offline fallback.
-const CACHE = 'shadelink-v58';
-const SHELL = ['/', '/app.js', '/premium.js', '/vavatar.js', '/premium.css', '/arena.js', '/gameui.js', '/race.js', '/g3.js', '/escape.js', '/social.js', '/bangla.js', '/pwa.js', '/style.css', '/logo.png', '/icon-192.png', '/manifest.json', '/offline.html'];
+const CACHE = 'shadelink-v59';
+const SHELL = ['/', '/app.js', '/premium.js', '/premium.css', '/arena.js', '/gameui.js', '/race.js', '/g3.js', '/escape.js', '/social.js', '/bangla.js', '/pwa.js', '/style.css', '/logo.png', '/icon-192.png', '/manifest.json', '/offline.html'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
