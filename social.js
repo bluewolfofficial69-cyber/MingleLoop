@@ -81,4 +81,53 @@ module.exports = ({ app, db, io, requireAuth, isBlocked, UPLOAD_DIR }) => {
       posts: friend ? db.prepare('SELECT text, image_url, created_at FROM statuses WHERE user_id=? ORDER BY id DESC LIMIT 30').all(id) : []
     });
   });
+
+  // ---- group chats (friends only) ----
+  db.exec(`CREATE TABLE IF NOT EXISTS groups_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS group_members (group_id INTEGER, user_id INTEGER, UNIQUE(group_id, user_id));
+    CREATE TABLE IF NOT EXISTS group_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER, user_id INTEGER, text TEXT);`);
+  const friendsOf = me => db.prepare(`SELECT u.id, u.display_name AS name FROM friendships f
+    JOIN users u ON u.id = CASE WHEN f.user_id = ? THEN f.friend_id ELSE f.user_id END
+    WHERE (f.user_id = ? OR f.friend_id = ?) AND f.status = 'accepted'`).all(me, me, me).filter(f => !isBlocked(me, f.id));
+  const addMembers = (gid, me, ids) => {
+    const allowed = new Set(friendsOf(me).map(f => f.id));
+    const add = db.prepare('INSERT OR IGNORE INTO group_members VALUES (?,?)');
+    (Array.isArray(ids) ? ids : []).map(Number).filter(id => allowed.has(id)).slice(0, 50).forEach(id => add.run(gid, id));
+  };
+  const member = (req, res, next) => db.prepare('SELECT 1 FROM group_members WHERE group_id=? AND user_id=?').get(+req.params.id, req.user.id)
+    ? next() : res.status(404).json({ error: 'Group not found' });
+
+  app.get('/api/groups', requireAuth, (req, res) => res.json({
+    friends: friendsOf(req.user.id),
+    groups: db.prepare(`SELECT g.id, g.name, (SELECT COUNT(*) FROM group_members WHERE group_id=g.id) AS size
+      FROM groups_chat g JOIN group_members m ON m.group_id=g.id WHERE m.user_id=? ORDER BY g.id DESC`).all(req.user.id)
+  }));
+  app.post('/api/groups', requireAuth, (req, res) => {
+    const name = String(req.body?.name || '').trim().slice(0, 40);
+    if (!name) return res.status(400).json({ error: 'Name the group' });
+    const id = Number(db.prepare('INSERT INTO groups_chat (name) VALUES (?)').run(name).lastInsertRowid);
+    db.prepare('INSERT INTO group_members VALUES (?,?)').run(id, req.user.id);
+    addMembers(id, req.user.id, req.body.members);
+    res.json({ id });
+  });
+  app.post('/api/groups/:id/members', requireAuth, member, (req, res) => { addMembers(+req.params.id, req.user.id, req.body?.members); res.json({ ok: true }); });
+  app.post('/api/groups/:id/leave', requireAuth, member, (req, res) => {
+    db.prepare('DELETE FROM group_members WHERE group_id=? AND user_id=?').run(+req.params.id, req.user.id);
+    res.json({ ok: true });
+  });
+  app.get('/api/groups/:id/messages', requireAuth, member, (req, res) => {
+    const after = +req.query.after || 0;
+    const rows = db.prepare(`SELECT m.id, m.user_id, m.text, u.display_name AS name, u.avatar_url, u.avatar_color
+      FROM group_messages m JOIN users u ON u.id=m.user_id WHERE m.group_id=? AND m.id>? ORDER BY m.id DESC LIMIT 100`).all(+req.params.id, after).reverse();
+    res.json({ messages: rows.filter(m => m.user_id === req.user.id || !isBlocked(req.user.id, m.user_id)).map(m => ({ ...m, mine: m.user_id === req.user.id })) });
+  });
+  app.post('/api/groups/:id/messages', requireAuth, member, (req, res) => {
+    const text = String(req.body?.text || '').trim().slice(0, 1000);
+    if (!text) return res.status(400).json({ error: 'Empty message' });
+    // a photo or voice message must be a file this person uploaded
+    if (/^::(photo|voice)::/.test(text) && !new RegExp(`^::(photo|voice)::/uploads/\\1_${req.user.id}_\\w+\\.\\w+$`).test(text))
+      return res.status(400).json({ error: 'Invalid attachment' });
+    db.prepare('INSERT INTO group_messages (group_id, user_id, text) VALUES (?,?,?)').run(+req.params.id, req.user.id, text);
+    res.json({ ok: true });
+  });
 };
