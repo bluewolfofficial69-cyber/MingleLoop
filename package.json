@@ -1,7 +1,7 @@
 {
   "name": "mingleloop",
   "version": "1.0.0",
-  "description": "MingleLoop — meet strangers, chat, play 1v1 games, make friends",
+  "description": "ShadeLink — meet strangers, chat, play 1v1 games, make friends",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

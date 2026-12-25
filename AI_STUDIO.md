@@ -1,4 +1,4 @@
-# MingleLoop on Google AI Studio
+# ShadeLink on Google AI Studio
 
 Start: `npm install`, then `npm start` (port 3000). Set the `SESSION_SECRET` secret.
 

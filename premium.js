@@ -21,9 +21,9 @@ module.exports = (db) => {
     if (n > PREMIUM_SEATS) return { premium: false, owner: false };
     const u = db.prepare('SELECT theme1, theme2, frame, name_font, status_text, owner_badge, row_badge FROM users WHERE id=?').get(id);
     if (!u) return { premium: false, owner: false };
-    return { premium: true, owner: n === 1, theme1: u.theme1 || '#6b8aff', theme2: u.theme2 || '#0c1220',
+    return { premium: true, owner: n === 1, theme1: !u.theme1 || u.theme1 === '#6b8aff' ? '#2b2d31' : u.theme1, theme2: !u.theme2 || u.theme2 === '#0c1220' ? '#1e1f22' : u.theme2,
       frame: u.frame === 'none' ? 'none' : 'white', font: u.name_font || 'default', status: u.status_text || '',
-      badges: n !== 1 ? [] : String(u.owner_badge || '').split(',').filter(usable),
+      badges: n !== 1 ? [] : String(u.owner_badge || '').split(',').filter(usable).slice(0, 1),
       row: n !== 1 ? [] : String(u.row_badge || '').split(',').filter(usable) };
   };
   const ownerOnly = (req, res, next) => perks(req.user.id).owner ? next() : res.status(403).json({ error: 'Owner only' });
@@ -90,7 +90,7 @@ module.exports = (db) => {
     db.prepare('UPDATE users SET theme1=?, theme2=?, frame=?, name_font=?, status_text=?, owner_badge=?, row_badge=? WHERE id=?').run(
       color(b.theme1, p.theme1), color(b.theme2, p.theme2), pick(b.frame, FRAMES, p.frame), pick(b.font, FONTS, p.font),
       typeof b.status === 'string' ? b.status.trim().slice(0, 40) : p.status,
-      p.owner ? clean(b.badges, p.badges, 3) : '', p.owner ? clean(b.row, p.row, 8) : '', me);
+      p.owner ? clean(b.badges, p.badges, 1) : '', p.owner ? clean(b.row, p.row, 8) : '', me);
     res.json({ perks: perks(me) });
     });
   };

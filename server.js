@@ -747,5 +747,5 @@ io.on('connection', (socket) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`MingleLoop server running on port ${PORT}`);
+  console.log(`ShadeLink server running on port ${PORT}`);
 });
