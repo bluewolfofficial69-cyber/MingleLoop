@@ -48,12 +48,12 @@ module.exports = (db) => {
     try {
       const set = await api('getStickerSet', { name });
       let added = 0;
-      for (const st of set.stickers.slice(0, 60)) {
+      const one = async st => {
         try {
           const file = await api('getFile', { file_id: st.file_id });
           const r = await get(`https://api.telegram.org/file/bot${token}/${file.file_path}`);
           const m = r.ok && prepareMedia(Buffer.from(await r.arrayBuffer()));
-          if (!m) continue;
+          if (!m) return;
           // named by content, so importing the same pack again keeps the chosen badge
           const file_name = `badge_${crypto.createHash('sha1').update(m.data).digest('hex').slice(0, 20)}${m.ext}`;
           fs.writeFileSync(path.join(UPLOAD_DIR, file_name), m.data);
@@ -61,7 +61,9 @@ module.exports = (db) => {
             .run(`/uploads/${file_name}`, String(set.title || name).slice(0, 40), st.emoji || '');
           added++;
         } catch {}
-      }
+      };
+      // the whole pack, five at a time
+      for (let i = 0; i < set.stickers.length; i += 5) await Promise.all(set.stickers.slice(i, i + 5).map(one));
       if (!added) return res.status(400).json({ error: 'Nothing could be imported' });
       res.json({ added, badges: list() });
     } catch (e) { res.status(400).json({ error: `Telegram: ${e.message}` }); }
@@ -75,10 +77,11 @@ module.exports = (db) => {
       try { games = JSON.parse(db.prepare('SELECT games FROM users WHERE id=?').get(+req.params.id)?.games || '[]'); } catch {}
       res.json({ games });
     });
+    app.get('/api/emoji', requireAuth, (req, res) => res.json({ urls: list().map(x => x.url) }));
     app.post('/api/me/games', requireAuth, (req, res) => {
       const games = (Array.isArray(req.body?.games) ? req.body.games : []).slice(0, 12).map(g => ({
         n: String(g?.n || '').trim().slice(0, 30),
-        img: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(g?.img) && g.img.length < 7000 ? g.img : ''
+        img: (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(g?.img) && g.img.length < 7000) || imported(g?.img) ? g.img : ''
       })).filter(g => g.n);
       db.prepare('UPDATE users SET games=? WHERE id=?').run(JSON.stringify(games), req.user.id);
       res.json({ games });
