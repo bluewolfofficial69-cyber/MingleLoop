@@ -245,7 +245,7 @@
     top.append(back, el('strong', '', u.username), gem());
 
     const stats = el('div', 'profile-stats');
-    stats.append(stat(friend ? posts.length : '–', 'Posts'), stat(friends, 'Friends'));
+    stats.append(stat(posts.length, 'Posts'), stat(friends, 'Friends'));
     const head = el('div', 'ig-head');
     head.append(ring(avatar(u)), stats);
 
@@ -258,7 +258,7 @@
     window.showCollection?.(id, bio);
 
     const nodes = [top, coverBox(u), head, bio,
-      friend ? postTabs(posts) : el('p', 'empty', 'Add as a friend to see their posts.')];
+      postTabs(posts)];
     open(...nodes);
     card.classList.add('ig-card');
     card.querySelector('.modal-close').remove();
