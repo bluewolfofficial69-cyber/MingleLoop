@@ -298,3 +298,156 @@
   setInterval(() => { if (tray.offsetParent) load(); }, 30000);
   load();
 })();
+
+// Group chat: a list above the friends in Chats; an open group checks for new messages every 2.5s.
+(() => {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const btn = (cls, text, run) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = run; return b; };
+  const api = async (url, body) => {
+    const res = await fetch(url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    return data;
+  };
+  const anchor = document.getElementById('addFriendForm');
+  const panel = el('div', 'grp-panel');
+  anchor.before(panel);
+  let friends = [], timer, screen;
+  const close = () => { clearTimeout(timer); screen?.remove(); screen = null; load(); };
+  const open = title => {
+    clearTimeout(timer); screen?.remove();
+    screen = el('div', 'grp-full');
+    const top = el('div', 'grp-top');
+    top.append(btn('', '←', close), el('strong', '', title));
+    screen.append(top);
+    document.body.append(screen);
+    return top;
+  };
+  const picker = list => {
+    const box = el('div', 'grp-list');
+    list.forEach(f => {
+      const row = el('label'), check = el('input');
+      check.type = 'checkbox'; check.value = f.id;
+      row.append(check, ` ${f.name}`);
+      box.append(row);
+    });
+    if (!list.length) box.append(el('p', '', 'Add friends first, then add them here.'));
+    return box;
+  };
+  const picked = box => [...box.querySelectorAll('input:checked')].map(c => +c.value);
+
+  function create() {
+    open('New group');
+    const name = el('input'); name.placeholder = 'Group name'; name.maxLength = 40;
+    const list = picker(friends);
+    screen.append(name, list, btn('grp-main', 'Create group', async () => {
+      try {
+        const { id } = await api('/api/groups', { name: name.value, members: picked(list) });
+        chat({ id, name: name.value.trim() });
+      } catch (e) { alert(e.message); }
+    }));
+  }
+
+  function chat(g) {
+    const top = open(g.name), log = el('div', 'grp-log'), form = el('form'), input = el('input');
+    const me = screen;
+    top.append(btn('', 'Add', () => {
+      open(`Add to ${g.name}`);
+      const list = picker(friends);
+      screen.append(list, btn('grp-main', 'Add to group', async () => {
+        try { await api(`/api/groups/${g.id}/members`, { members: picked(list) }); chat(g); } catch (e) { alert(e.message); }
+      }));
+    }), btn('', 'Leave', async () => {
+      if (!confirm(`Leave ${g.name}?`)) return;
+      try { await api(`/api/groups/${g.id}/leave`, {}); close(); } catch (e) { alert(e.message); }
+    }));
+    input.placeholder = 'Message'; input.maxLength = 1000; input.autocomplete = 'off';
+    // photo and voice go through the same uploads as private chats
+    const send = async (kind, blob) => {
+      const fd = new FormData(); fd.append(kind, blob, kind);
+      try {
+        const res = await fetch(`/api/${kind}`, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        await api(`/api/groups/${g.id}/messages`, { text: `::${kind}::${data.url}` });
+        pull();
+      } catch (e) { alert(e.message); }
+    };
+    const file = el('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    file.onchange = () => { if (file.files[0]) send('photo', file.files[0]); file.value = ''; };
+    let rec = null, asking = false;
+    const mic = btn('', '🎤', async () => {
+      if (rec) return rec.stop();
+      if (asking) return;
+      asking = true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stop = () => stream.getTracks().forEach(t => t.stop());
+        if (screen !== me) return stop();
+        const r = rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }), chunks = [];
+        const limit = setTimeout(() => r.state === 'recording' && r.stop(), 60000);
+        // leaving the group drops the recording and frees the microphone
+        const watch = setInterval(() => { if (screen !== me && r.state === 'recording') r.stop(); }, 500);
+        r.ondataavailable = e => chunks.push(e.data);
+        r.onstop = () => {
+          clearTimeout(limit); clearInterval(watch); stop(); rec = null; mic.textContent = '🎤';
+          if (screen === me) send('voice', new Blob(chunks, { type: r.mimeType }));
+        };
+        r.start(); mic.textContent = '⏹';
+      } catch { alert('Microphone is not available'); }
+      finally { asking = false; }
+    });
+    form.append(btn('', '📷', () => file.click()), mic, file, input, el('button', '', 'Send'));
+    screen.append(log, form);
+    let last = 0, busy = false;
+    const pull = async () => {
+      if (busy || screen !== me) return;
+      busy = true; clearTimeout(timer);
+      try {
+        const { messages } = await api(`/api/groups/${g.id}/messages?after=${last}`);
+        for (const m of messages) {
+          last = m.id;
+          const row = el('div', m.mine ? 'grp-msg mine' : 'grp-msg'), body = el('div');
+          if (!m.mine) {
+            const a = el('div', 'avatar small', m.avatar_url ? '' : m.name[0].toUpperCase());
+            a.style.background = m.avatar_color;
+            if (m.avatar_url) { const i = el('img'); i.src = m.avatar_url; a.append(i); }
+            row.append(a);
+            body.append(el('small', '', m.name));
+          }
+          const media = /^::(photo|voice)::(\/uploads\/\w+\.\w+)$/.exec(m.text);
+          if (media) {
+            const node = el(media[1] === 'photo' ? 'img' : 'audio', 'grp-media');
+            if (media[1] === 'photo') { node.onload = () => { log.scrollTop = log.scrollHeight; }; node.onclick = () => window.open(media[2], '_blank'); }
+            else { node.controls = true; node.preload = 'metadata'; }
+            node.src = media[2];
+            body.append(node);
+          } else body.append(el('p', '', m.text));
+          row.append(body);
+          log.append(row);
+        }
+        if (messages.length) log.scrollTop = log.scrollHeight;
+      } catch {}
+      busy = false;
+      if (screen === me) timer = setTimeout(pull, 2500);
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      try { await api(`/api/groups/${g.id}/messages`, { text }); pull(); }
+      catch (err) { input.value = text; alert(err.message); }
+    };
+    pull();
+  }
+
+  async function load() {
+    try {
+      const data = await api('/api/groups');
+      friends = data.friends;
+      panel.replaceChildren(btn('grp-new', '+ New group', create), ...data.groups.map(g => btn('grp-row', `${g.name} · ${g.size} members`, () => chat(g))));
+    } catch {}
+  }
+  document.querySelectorAll('[data-view="friends"]').forEach(b => b.addEventListener('click', load));
+})();

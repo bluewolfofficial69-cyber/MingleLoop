@@ -114,3 +114,34 @@ i.gc-icon::before { line-height: 1; }
 .gc-chip { margin: 3px; padding: 5px 8px; border: 0; border-radius: 8px; background: #404249; color: #fff; }
 .gc .p-badge.gc-icon, .gc-chip .p-badge.gc-icon { display: inline-block; width: 28px; height: 28px; margin: 0; background: none; }
 .gc-chip .gc-icon { vertical-align: middle; }
+
+/* name sits right under the picture; stats and bio are see-through */
+#view-profile .profile-view > .profile-info { order: 1; margin-top: -4px; }
+#view-profile .profile-view > .my-stats { order: 2; grid-column: 1 / -1; }
+#view-profile .profile-view > .my-links { order: 3; }
+#view-profile .profile-view > .ig-actions { order: 4; }
+#view-profile .profile-view > .my-extra { order: 5; }
+#view-profile .p-card .my-stats, #view-profile .my-stats { background: transparent; padding: 4px 0; }
+.p-card .profile-info > .bio, .p-card .ig-bio > p:not(.interests) { background: transparent; padding: 0; margin: 4px 0; }
+.p-card .profile-info p { margin-bottom: 4px; }
+
+.grp-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; max-height: 30vh; overflow-y: auto; flex-shrink: 0; }
+.grp-panel button { text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: #2b2d31; color: #f2f3f5; font-weight: 600; }
+.grp-panel .grp-new { background: #5865f2; }
+.grp-full { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: #313338; color: #f2f3f5; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+.grp-top { display: flex; align-items: center; gap: 10px; padding: 12px; background: #1e1f22; }
+.grp-top strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.grp-full button { border: 0; border-radius: 8px; padding: 8px 12px; background: #404249; color: #fff; }
+.grp-full input:not([type=checkbox]) { min-width: 0; margin: 10px; padding: 12px; border: 0; border-radius: 10px; background: #383a40; color: #fff; font-size: 16px; }
+.grp-full .grp-main { margin: 10px; background: #5865f2; }
+.grp-list, .grp-log { flex: 1; overflow-y: auto; padding: 10px; }
+.grp-list label { display: block; padding: 10px 0; }
+.grp-msg { display: flex; gap: 8px; margin-bottom: 8px; }
+.grp-msg.mine { justify-content: flex-end; }
+.grp-msg p { margin: 0; padding: 8px 12px; border-radius: 12px; background: #2b2d31; max-width: 75vw; overflow-wrap: anywhere; white-space: pre-wrap; }
+.grp-msg.mine p { background: #5865f2; }
+.grp-full form { display: flex; align-items: center; background: #313338; padding-right: 10px; }
+.grp-full form input { flex: 1; }
+.grp-full form > button { flex-shrink: 0; margin-left: 6px; }
+img.grp-media { display: block; max-width: 70vw; max-height: 300px; border-radius: 12px; }
+audio.grp-media { display: block; width: 240px; max-width: 70vw; }
