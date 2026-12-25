@@ -8,7 +8,7 @@ const crypto = require('crypto');
 
 module.exports = (db) => {
   const have = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
-  for (const col of ['theme1', 'theme2', 'frame', 'name_font', 'status_text', 'owner_badge', 'row_badge']) {
+  for (const col of ['theme1', 'theme2', 'frame', 'name_font', 'status_text', 'owner_badge', 'row_badge', 'games']) {
     if (!have.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT DEFAULT ''`);
   }
   db.exec('CREATE TABLE IF NOT EXISTS owner_badges (url TEXT PRIMARY KEY, pack TEXT, emoji TEXT)');
@@ -69,6 +69,20 @@ module.exports = (db) => {
   };
 
   const routes = (app, requireAuth, UPLOAD_DIR, prepareMedia) => {
+    // game collection: a name, plus an optional small picture the person chose
+    app.get('/api/collection/:id', requireAuth, (req, res) => {
+      let games = [];
+      try { games = JSON.parse(db.prepare('SELECT games FROM users WHERE id=?').get(+req.params.id)?.games || '[]'); } catch {}
+      res.json({ games });
+    });
+    app.post('/api/me/games', requireAuth, (req, res) => {
+      const games = (Array.isArray(req.body?.games) ? req.body.games : []).slice(0, 12).map(g => ({
+        n: String(g?.n || '').trim().slice(0, 30),
+        img: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(g?.img) && g.img.length < 7000 ? g.img : ''
+      })).filter(g => g.n);
+      db.prepare('UPDATE users SET games=? WHERE id=?').run(JSON.stringify(games), req.user.id);
+      res.json({ games });
+    });
     // the owner's own icon, checked the same way as imported ones
     app.post('/api/me/badges/upload', requireAuth, ownerOnly,
       require('express').raw({ type: 'application/octet-stream', limit: '1mb' }), (req, res) => {
