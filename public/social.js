@@ -255,10 +255,10 @@
     const likes = (u.interests || '').split(',').map(t => t.trim()).filter(Boolean).join(' • ');
     if (likes) bio.append(el('p', 'interests', likes));
     if (u.created_at) bio.append(el('p', 'ig-joined', 'Joined ' + new Date(u.created_at * 1000).toLocaleDateString()));
-    bio.append(details(u));
+    bio.append(stats, details(u));
     window.showCollection?.(id, bio);
 
-    const nodes = [top, coverBox(u), head, stats, bio,
+    const nodes = [top, coverBox(u), head, bio,
       postTabs(posts)];
     open(...nodes);
     card.classList.add('ig-card');

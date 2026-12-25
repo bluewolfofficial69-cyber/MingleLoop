@@ -55,12 +55,13 @@ input:focus,textarea:focus,select:focus{border-color:var(--p-acc)}
 /* viewing a profile looks the same as your own */
 .modal-card.social-card.ig-card{background:var(--p-bg)}
 .ig-card>*{flex-shrink:0}
-.ig-card>.profile-cover{margin:0 -14px;border-radius:0;min-height:160px}
-.ig-card>.ig-head{margin-top:-60px}
-.ig-card>.ig-head .avatar,.ig-card>.ig-head .ig-ring,.ig-card>.ig-head .ig-ring>*{width:104px!important;height:104px!important}
-.ig-card>.profile-stats{display:grid;grid-template-columns:1fr 1fr;text-align:center;background:var(--p-card);border-radius:18px;padding:14px 0;margin:0;border:0}
-.ig-card .ig-bio h3{font-size:24px!important;font-weight:800}
-.ig-card .ig-bio .ig-user{color:var(--p-dim);margin:0 0 10px}
-.ig-card .ig-bio p.ig-about{background:var(--p-card);border-radius:14px;padding:14px;margin:0 0 10px}
-.ig-card .ig-bio .ig-joined{color:var(--p-dim);margin:4px 0 8px}
+.ig-card>.profile-cover{width:calc(100% + 28px);max-width:none;max-height:none;margin:0 -14px;border-radius:0;min-height:160px}
+.ig-card>.ig-head{margin-top:-55px;padding-left:8px}
+.ig-card>.ig-head .avatar,.ig-card>.ig-head .ig-ring,.ig-card>.ig-head .ig-ring>*{width:98px!important;height:98px!important}
+.ig-card .ig-bio{padding:0 2px}
+.ig-card .ig-bio h3{font-size:20px!important;font-weight:700;color:#fff;margin:0}
+.ig-card .ig-bio .ig-user{color:#dbdee1;margin:0 0 8px}
+.ig-card .ig-bio p.ig-about{background:none;padding:0;margin:4px 0}
+.ig-card .ig-bio .ig-joined{color:var(--p-dim);font-size:12.5px;margin:4px 0}
+.ig-card .ig-bio .profile-stats{display:grid;grid-template-columns:1fr 1fr;text-align:center;background:none;border:0;padding:22px 0 14px;margin:0}
 .ig-card .profile-details a{color:#7b87ff;text-decoration:underline}
