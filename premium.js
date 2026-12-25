@@ -16,15 +16,21 @@ module.exports = (db) => {
   const usable = v => v === 'verified' || imported(v);
   // rank = position in sign-up order, decided by the server only
   const rank = id => db.prepare('SELECT COUNT(*) n FROM users WHERE id <= ?').get(id).n;
+  // Normally the very first sign-up (lowest id) becomes owner. If test/demo
+  // accounts already exist from before this feature, "first" may not be who
+  // you meant — set OWNER_USERNAME in the environment to pin ownership to
+  // one exact username instead, no matter its id or sign-up order.
+  const OWNER_USERNAME = (process.env.OWNER_USERNAME || '').trim().toLowerCase();
   const perks = id => {
-    const n = rank(id);
-    if (n > PREMIUM_SEATS) return { premium: false, owner: false };
-    const u = db.prepare('SELECT theme1, theme2, frame, name_font, status_text, owner_badge, row_badge FROM users WHERE id=?').get(id);
+    const u = db.prepare('SELECT username, theme1, theme2, frame, name_font, status_text, owner_badge, row_badge FROM users WHERE id=?').get(id);
     if (!u) return { premium: false, owner: false };
-    return { premium: true, owner: n === 1, theme1: !u.theme1 || u.theme1 === '#6b8aff' ? '#2b2d31' : u.theme1, theme2: !u.theme2 || u.theme2 === '#0c1220' ? '#1e1f22' : u.theme2,
+    const n = rank(id);
+    const isOwner = OWNER_USERNAME ? u.username.toLowerCase() === OWNER_USERNAME : n === 1;
+    if (n > PREMIUM_SEATS && !isOwner) return { premium: false, owner: false };
+    return { premium: true, owner: isOwner, theme1: !u.theme1 || u.theme1 === '#6b8aff' ? '#2b2d31' : u.theme1, theme2: !u.theme2 || u.theme2 === '#0c1220' ? '#1e1f22' : u.theme2,
       frame: u.frame === 'none' ? 'none' : 'white', font: u.name_font || 'default', status: u.status_text || '',
-      badges: n !== 1 ? [] : String(u.owner_badge || '').split(',').filter(usable).slice(0, 1),
-      row: n !== 1 ? [] : String(u.row_badge || '').split(',').filter(usable) };
+      badges: isOwner ? String(u.owner_badge || '').split(',').filter(usable).slice(0, 1) : [],
+      row: isOwner ? String(u.row_badge || '').split(',').filter(usable) : [] };
   };
   const ownerOnly = (req, res, next) => perks(req.user.id).owner ? next() : res.status(403).json({ error: 'Owner only' });
   const list = () => db.prepare('SELECT url, pack, emoji FROM owner_badges').all();
