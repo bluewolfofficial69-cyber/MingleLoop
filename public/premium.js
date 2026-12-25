@@ -1,25 +1,45 @@
 // Premium profile: theme, avatar frame, name style, status bubble and badges. All art is original.
 window.Premium = (() => {
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  // imported Telegram emoji are drawn at icon size, whatever their original size
-  const custom = url => {
+  // Imported emoji are only loaded while on screen: a whole pack at once crashes phones.
+  const mount = s => {
+    const { url, still } = s.dataset;
+    if (url.endsWith('.json')) {
+      if (!window.lottie) return window.addEventListener('load', () => s.isConnected && !s.firstChild && window.lottie && mount(s), { once: true });
+      s.anim?.destroy();
+      const a = s.anim = window.lottie.loadAnimation({ container: s, renderer: 'svg', loop: !still, autoplay: !still, path: url });
+      // picker icons are frozen on a middle frame
+      if (still) a.addEventListener('DOMLoaded', () => a.goToAndStop(Math.floor(a.totalFrames / 2), true));
+    } else {
+      const video = url.endsWith('.webm');
+      const m = make(video ? 'video' : 'img');
+      if (video) Object.assign(m, { autoplay: !still, loop: true, muted: true, playsInline: true, preload: 'auto' });
+      else m.alt = 'Verified owner';
+      m.src = video && still ? url + '#t=0.1' : url;
+      s.replaceChildren(m);
+    }
+  };
+  const unmount = s => {
+    s.anim?.destroy();
+    s.anim = null;
+    const v = s.querySelector('video');
+    if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    s.replaceChildren();
+  };
+  const seen = new IntersectionObserver(list => list.forEach(({ target, isIntersecting }) => {
+    if (!isIntersecting) unmount(target);
+    else if (!target.firstChild) mount(target);
+  }));
+  const custom = (url, still) => {
     const s = make('span', 'p-badge');
     s.title = 'Verified owner';
     if (url === 'verified') {
       s.append(make('i', 'fas fa-circle-check p-verified'));
       return s;
     }
-    if (url.endsWith('.json')) {
-      // lottie loads deferred, so wait for it if needed
-      const play = () => window.lottie?.loadAnimation({ container: s, renderer: 'svg', loop: true, autoplay: true, path: url });
-      if (window.lottie) play(); else window.addEventListener('load', play, { once: true });
-    } else {
-      const m = make(url.endsWith('.webm') ? 'video' : 'img');
-      if (url.endsWith('.webm')) Object.assign(m, { autoplay: true, loop: true, muted: true, playsInline: true });
-      else m.alt = 'Verified owner';
-      m.src = url;
-      s.append(m);
-    }
+    s.dataset.url = url;
+    if (still) s.dataset.still = '1';
+    seen.observe(s);
     return s;
   };
   function tag(nameEl, p) {
@@ -30,7 +50,7 @@ window.Premium = (() => {
     if (p.font !== 'default') nameEl.classList.add('p-font-' + p.font);
     if (p.owner && p.badges?.length) {
       const row = make('span', 'p-badges');
-      row.append(...p.badges.map(custom));
+      row.append(...p.badges.map(u => custom(u)));
       nameEl.append(row);
     }
   }
@@ -53,7 +73,7 @@ window.Premium = (() => {
     else avatarEl?.classList.add('p-noframe');
     if (p.owner && p.row?.length) {
       const row = make('div', 'p-badges p-rowbadges');
-      row.append(...p.row.map(custom));
+      row.append(...p.row.map(u => custom(u)));
       nameEl?.after(row);
     }
     // thought bubble sits beside the avatar
@@ -90,7 +110,7 @@ window.Premium = (() => {
   const showChoices = imported => {
     box.querySelectorAll('.p-pack').forEach(pack => {
       pack.replaceChildren(...['verified', ...imported.map(x => x.url)].map(name => {
-        const b = make('button'); b.type = 'button'; b.dataset.badge = name; b.append(custom(name));
+        const b = make('button'); b.type = 'button'; b.dataset.badge = name; b.append(custom(name, true));
         b.onclick = () => toggle(pack.dataset.slot, name);
         return b;
       }));

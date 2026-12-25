@@ -69,3 +69,8 @@ h3 .p-badges .p-badge, .friend-name .p-badges .p-badge, .dm-name .p-badges .p-ba
 h3 .p-badges .p-badge:has(> img, > video), .friend-name .p-badges .p-badge:has(> img, > video), .dm-name .p-badges .p-badge:has(> img, > video) { width: auto; }
 h3 .p-badges .p-badge > img, h3 .p-badges .p-badge > video, .friend-name .p-badges .p-badge > img, .friend-name .p-badges .p-badge > video, .dm-name .p-badges .p-badge > img, .dm-name .p-badges .p-badge > video { width: auto !important; }
 .p-badges .p-badge > .p-verified { font-size: 1em; }
+
+/* top-right profile picture: a plain circle, no coloured square */
+#mobileAvatar#mobileAvatar { border-radius: 50% !important; border: 2px solid #fff !important; box-shadow: none !important; outline: 0 !important; overflow: hidden; }
+#mobileAvatar#mobileAvatar:has(img) { background: transparent !important; padding: 0 !important; }
+#mobileAvatar#mobileAvatar img { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 50%; }
