@@ -90,7 +90,7 @@ module.exports = (db) => {
     db.prepare('UPDATE users SET theme1=?, theme2=?, frame=?, name_font=?, status_text=?, owner_badge=?, row_badge=? WHERE id=?').run(
       color(b.theme1, p.theme1), color(b.theme2, p.theme2), pick(b.frame, FRAMES, p.frame), pick(b.font, FONTS, p.font),
       typeof b.status === 'string' ? b.status.trim().slice(0, 40) : p.status,
-      p.owner ? clean(b.badges, p.badges, 1) : '', p.owner ? clean(b.row, p.row, 8) : '', me);
+      p.owner ? clean(b.badges, p.badges, 1) : '', p.owner ? clean(b.row, p.row, 9) : '', me);
     res.json({ perks: perks(me) });
     });
   };
