@@ -174,7 +174,12 @@
   };
   const coverBox = u => {
     const c = el('div', 'profile-cover');
-    if (u.cover_url) {
+    if (/\.(mp4|webm)$/i.test(u.cover_url || '')) {
+      const v = document.createElement('video');
+      Object.assign(v, { muted: true, loop: true, autoplay: true, playsInline: true, src: u.cover_url });
+      v.onloadedmetadata = () => { c.classList.add('whole'); c.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`; };
+      c.append(v);
+    } else if (u.cover_url) {
       c.style.backgroundImage = `url("${u.cover_url}")`;
       // give the box the photo's own shape, so nothing is cut off
       const probe = new Image();
@@ -187,7 +192,7 @@
   // own profile tab: cover, location, link and photos
   const page = $('#view-profile .profile-view');
   const myCover = el('div', 'my-cover'), myExtra = el('div', 'my-extra');
-  const coverInput = el('input'); coverInput.type = 'file'; coverInput.accept = 'image/*'; coverInput.hidden = true;
+  const coverInput = el('input'); coverInput.type = 'file'; coverInput.accept = 'image/*,video/mp4,video/webm'; coverInput.hidden = true;
   const coverBtn = el('button', 'cover-btn'); coverBtn.type = 'button';
   const coverLabel = () => withIcon(coverBtn, 'fa-camera', 'Edit cover');
   coverLabel();
@@ -216,17 +221,20 @@
     if (!file) return;
     coverBtn.disabled = true; coverBtn.textContent = 'Uploading…';
     try {
-      // shrink large phone photos before sending
-      const img = await createImageBitmap(file), k = Math.min(1, 1280 / img.width);
-      const cv = el('canvas'); cv.width = img.width * k; cv.height = img.height * k;
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       const fd = new FormData();
-      fd.append('image', await new Promise(done => cv.toBlob(done, 'image/jpeg', 0.85)), 'cover.jpg');
+      // GIFs and videos go as they are, so they keep moving; photos are shrunk first
+      if (/^video\/|^image\/gif$/.test(file.type)) fd.append('image', file, file.name);
+      else {
+        const img = await createImageBitmap(file), k = Math.min(1, 1280 / img.width);
+        const cv = el('canvas'); cv.width = img.width * k; cv.height = img.height * k;
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        fd.append('image', await new Promise(done => cv.toBlob(done, 'image/jpeg', 0.85)), 'cover.jpg');
+      }
       const res = await fetch('/api/me/cover', { method: 'POST', body: fd });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       await loadMine();
       coverLabel();
-    } catch { coverBtn.textContent = 'Upload failed. Tap to retry'; }
+    } catch (e) { coverBtn.textContent = e.message || 'Upload failed. Tap to retry'; }
     coverBtn.disabled = false;
   };
   document.querySelectorAll('[data-view="profile"]').forEach(b => b.addEventListener('click', loadMine));
