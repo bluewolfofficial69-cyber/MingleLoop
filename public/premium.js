@@ -37,7 +37,7 @@ window.Premium = (() => {
       const video = url.endsWith('.webm');
       const m = make(video ? 'video' : 'img');
       if (video) Object.assign(m, { autoplay: !still, loop: true, muted: true, playsInline: true, preload: 'auto' });
-      else m.alt = 'Verified owner';
+      else m.alt = s.title; // game icons carry the game's name
       m.src = video && still ? url + '#t=0.1' : url;
       s.replaceChildren(m);
     }
@@ -215,27 +215,12 @@ window.Premium = (() => {
     if (res.ok) document.dispatchEvent(new Event('profile:saved'));
   });
 
-  // Tapping any badge — the single tick beside a name, or an icon in the
-  // 3x3 collection row — shows a rich, gold "Owner Badge" toast instead of
-  // whatever the badge happens to sit inside (a chat, a profile link, etc).
-  let badgeToastTimer = null;
-  function badgeToast() {
-    let t = document.querySelector('.owner-badge-toast');
-    if (!t) {
-      t = make('div', 'owner-badge-toast');
-      t.innerHTML = `<i class="fas fa-crown"></i><div><strong>Owner Badge</strong><span>Verified · Premium member</span></div><i class="fas fa-gem"></i>`;
-      document.body.append(t);
-    }
-    t.classList.remove('show'); void t.offsetWidth; // restart the animation on repeat taps
-    t.classList.add('show');
-    clearTimeout(badgeToastTimer);
-    badgeToastTimer = setTimeout(() => t.classList.remove('show'), 2600);
-  }
+  // tapping an owner badge says what it is, without opening the row behind it
   document.addEventListener('click', e => {
-    if (!e.target.closest('.p-badge')) return;
+    if (!e.target.closest('.p-badges .p-badge')) return; // game icons are not badges
     e.preventDefault();
     e.stopPropagation();
-    badgeToast();
+    window.toast('Owner badge');
   }, true);
 
   return { tag, decorate, clear };
@@ -343,7 +328,7 @@ window.Premium = (() => {
   const el = (tag, props) => Object.assign(document.createElement(tag), props);
   const icon = (g, still) => {
     if (g.img?.startsWith('data:')) return el('img', { src: g.img, alt: g.n, title: g.n, className: 'gc-icon' });
-    if (g.img) { const s = window.emojiIcon(g.img, still); s.classList.add('gc-icon'); s.title = g.n; return s; }
+    if (g.img) { const s = window.emojiIcon(g.img, still); s.classList.add('gc-icon'); s.title = g.n; s.setAttribute('aria-label', g.n); return s; }
     return el('i', { title: g.n, className: `gc-icon fas fa-${POPULAR[g.n] || 'gamepad'}` });
   };
   const load = async id => (await (await fetch(`/api/collection/${id}`)).json()).games || [];

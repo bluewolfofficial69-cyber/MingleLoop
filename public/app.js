@@ -300,6 +300,9 @@
     socket.on('theme', ({ withUserId, theme }) => {
       if (currentDmFriend?.id === withUserId) applyTheme(theme);
     });
+    socket.on('quick', ({ withUserId, emoji }) => {
+      if (currentDmFriend?.id === withUserId) setQuick(emoji);
+    });
     socket.on('game:declined', () => toast('Invite declined'));
     socket.on('game:error', ({ message }) => toast(message));
     socket.on('game:partner-left', ({ roomId }) => {
@@ -500,6 +503,7 @@
   function openDm(friend) {
     dmLimit = 50;
     currentDmFriend = friend;
+    setQuick('👍'); // until the server sends this chat's own emoji
     setReply(''); // a quote never follows you into another chat
     $$('.friend-item').forEach(el => el.classList.toggle('active', +el.dataset.userId === friend.id));
     $('#dmEmpty').classList.add('hidden');
@@ -581,12 +585,43 @@
   $('#dmForm').onsubmit = (e) => {
     e.preventDefault();
     if (!currentDmFriend) return;
-    const content = $('#dmInput').value.trim();
-    if (!content) return;
+    const content = $('#dmInput').value.trim() || quickEmoji; // empty box: send the quick emoji
     socket.emit('dm:send', { toUserId: currentDmFriend.id, content: replyTo ? `↩️ ${replyTo}\n${content}` : content });
     $('#dmInput').value = '';
     setReply('');
+    paintSend();
   };
+
+  // ---------- quick emoji: one per chat, shared by both people ----------
+  const sendBtn = $('#dmForm button[type="submit"]');
+  let quickEmoji = '👍';
+  function paintSend() {
+    const quick = !$('#dmInput').value.trim();
+    sendBtn.classList.toggle('quick', quick);
+    sendBtn.innerHTML = quick ? quickEmoji : '<i class="fas fa-paper-plane"></i>';
+    sendBtn.title = quick ? 'Tap to send, hold to change' : 'Send';
+  }
+  function setQuick(emoji) { quickEmoji = emoji; paintSend(); }
+  $('#dmInput').addEventListener('input', paintSend);
+  $('#dmInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.target.value.trim()) e.preventDefault();
+  });
+  sendBtn.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    const friend = currentDmFriend;
+    if (!friend || !sendBtn.classList.contains('quick')) return;
+    const sheet = document.createElement('div');
+    sheet.className = 'modal msg-sheet';
+    sheet.innerHTML = '<div class="sheet-card"><div class="sheet-react"></div></div>';
+    sheet.onclick = ev => { if (ev.target === sheet) sheet.remove(); };
+    REACTIONS.forEach(emoji => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = emoji;
+      b.onclick = () => { sheet.remove(); socket.emit('quick:set', { withUserId: friend.id, emoji }); };
+      sheet.querySelector('.sheet-react').appendChild(b);
+    });
+    document.body.appendChild(sheet);
+  });
   $('#dmInput').addEventListener('input', () => {
     const now = Date.now();
     if (currentDmFriend && (currentDmFriend.id !== window.__typedTo || now - window.__typedAt > 1000)) {
@@ -625,7 +660,9 @@
     const [, quoted, text] = REPLY.exec(content) || [null, null, content];
     return `<div class="msg-content">${quoted ? `<div class="msg-quote">${escapeHtml(quoted)}</div>` : ''}${escapeHtml(text)}</div>`;
   }
-  // WhatsApp-style sheet: reactions on top, actions under them
+  // the first six show at once, "+" opens the rest (server.js holds the same list)
+  const REACTIONS = '❤️ 😂 😮 😢 😠 👍 👎 🔥 🥰 😍 😘 🤣 😅 😊 😉 😎 🤩 🥳 😭 🥺 😳 🤔 🙄 😴 😱 🤯 😡 🤮 💀 👀 🙏 👏 🙌 💪 🤝 👌 ✌️ 🫶 💔 💯 🎉 ✨'.split(' ');
+  // Messenger-style sheet: reactions on top, actions under them
   function messageMenu(msg) {
     document.querySelector('.msg-sheet')?.remove();
     const sheet = document.createElement('div');
@@ -643,8 +680,14 @@
     const gone = msg.content === '::unsent::', own = msg.user_id === me.id;
     const text = preview(msg.content).replace(REPLY, '$2');
     if (!gone) {
-      ['❤️', '😂', '😮', '😢', '🔥', '👍'].forEach(emoji => add(card.querySelector('.sheet-react'), emoji,
-        () => socket.emit('react', { scope: 'dm', msgId: msg.id, emoji })));
+      const bar = card.querySelector('.sheet-react');
+      const react = emoji => add(bar, emoji, () => socket.emit('react', { scope: 'dm', msgId: msg.id, emoji }));
+      REACTIONS.slice(0, 6).forEach(react);
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'sheet-more'; more.textContent = '+';
+      more.setAttribute('aria-label', 'More reactions');
+      more.onclick = () => { more.remove(); REACTIONS.slice(6).forEach(react); };
+      bar.appendChild(more);
       add(card, 'Reply', () => setReply(text));
       if (!msg.content.startsWith('::')) add(card, 'Copy', () => navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Could not copy')));
     }
@@ -656,11 +699,13 @@
     });
     document.body.appendChild(sheet);
   }
+  // one to three emoji on their own are shown large, without a bubble
+  const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic}\uFE0F?)*\s*){1,3}$/u;
   function renderDmMessage(msg) {
     const box = $('#dmMessages');
     const own = msg.user_id === me.id;
     const el = document.createElement('div');
-    el.className = 'msg' + (own ? ' own' : '');
+    el.className = 'msg' + (own ? ' own' : '') + (EMOJI_ONLY.test(msg.content) ? ' big' : '');
     const av = msg.avatar_url
       ? `<div class="msg-avatar" style="background:${msg.avatar_color}"><img src="${msg.avatar_url}"/></div>`
       : `<div class="msg-avatar" style="background:${msg.avatar_color}">${(msg.username[0] || '?').toUpperCase()}</div>`;
@@ -1012,10 +1057,7 @@
     const id = msg.id || `${msg.createdAt}-${msg.userId}`;
     return `
       <div class="reaction-trigger" data-msg-id="${id}">
-        <button data-emoji="❤️">❤️</button>
-        <button data-emoji="😂">😂</button>
-        <button data-emoji="🔥">🔥</button>
-        <button data-emoji="👍">👍</button>
+        ${REACTIONS.slice(0, 6).map(e => `<button data-emoji="${e}">${e}</button>`).join('')}
       </div>
       <div class="msg-reactions" data-msg-id="${id}"></div>
     `;
@@ -1577,6 +1619,7 @@
   function formatTime(ts) {
     return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
+  window.toast = toast; // premium.js uses it too
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg; t.classList.remove('hidden');
