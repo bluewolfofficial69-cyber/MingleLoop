@@ -14,6 +14,8 @@ const { joinQueue, removeFromQueue, getRoom, endRoom, findRoomBySocket, queueSiz
 const { createGameRoom, getGame, endGame, makeMove, gamesOf, explode } = require('./games');
 
 const PORT = process.env.PORT || 3000;
+// keep in step with REACTIONS in public/app.js
+const REACTIONS = new Set('❤️ 😂 😮 😢 😠 👍 👎 🔥 🥰 😍 😘 🤣 😅 😊 😉 😎 🤩 🥳 😭 🥺 😳 🤔 🙄 😴 😱 🤯 😡 🤮 💀 👀 🙏 👏 🙌 💪 🤝 👌 ✌️ 🫶 💔 💯 🎉 ✨'.split(' '));
 // uploads live beside the database, so a mounted /data volume keeps both
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(path.dirname(require('./db').name), 'uploads');
 
@@ -44,6 +46,12 @@ class DbStore extends session.Store {
   }
   destroy(sid, cb) { db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid); if (cb) cb(); }
 }
+
+const dropExpiredSessions = () => db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
+dropExpiredSessions();
+setInterval(dropExpiredSessions, 60 * 60 * 1000).unref();
+
+if (!process.env.SESSION_SECRET) console.warn('SESSION_SECRET is not set: set it before going live');
 
 const sessionMiddleware = session({
   store: new DbStore(),
@@ -128,6 +136,7 @@ function statsPayload() {
 function broadcastStats() { io.emit('stats:update', statsPayload()); }
 
 db.exec('CREATE TABLE IF NOT EXISTS chat_themes (room TEXT PRIMARY KEY, theme TEXT)');
+db.exec('CREATE TABLE IF NOT EXISTS chat_emojis (room TEXT PRIMARY KEY, emoji TEXT)');
 const toUser = (id, event, data) => io.to(`u:${id}`).emit(event, data);
 const isBlocked = () => false; // blocking is turned off
 const card = u => ({
@@ -185,15 +194,26 @@ app.post('/api/register', (req, res) => {
   }
 });
 
+const failedLogins = new Map(); // ip + username -> { count, until }
+setInterval(() => {
+  for (const [key, f] of failedLogins) if (f.until <= Date.now()) failedLogins.delete(key);
+}, 15 * 60 * 1000).unref();
+
 app.post('/api/login', (req, res) => {
   try {
     const { username, password } = req.body || {};
     if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
+    const key = `${req.ip} ${String(username).toLowerCase()}`;
+    let fail = failedLogins.get(key);
+    if (!fail || fail.until <= Date.now()) fail = { count: 0, until: Date.now() + 15 * 60 * 1000 };
+    if (fail.count >= 10) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
     const user = findUser(username);
     if (!user || !bcrypt.compareSync(password, user.password)) {
+      failedLogins.set(key, { ...fail, count: fail.count + 1 });
       return res.status(400).json({ error: 'Invalid username or password' });
     }
     if (user.banned) return res.status(403).json({ error: 'This account has been banned' });
+    failedLogins.delete(key);
     req.session.userId = user.id;
     db.prepare('UPDATE users SET last_seen = strftime(\'%s\',\'now\') WHERE id = ?').run(user.id);
     res.json({ user: publicUser(user) });
@@ -331,7 +351,7 @@ app.post('/api/friends/request', requireAuth, (req, res) => {
 
 app.post('/api/friends/respond', requireAuth, (req, res) => {
   const { reqId, accept } = req.body || {};
-  const fr = db.prepare('SELECT * FROM friendships WHERE id = ? AND friend_id = ?').get(reqId, req.user.id);
+  const fr = db.prepare('SELECT * FROM friendships WHERE id = ? AND friend_id = ? AND status = \'pending\'').get(reqId, req.user.id);
   if (!fr) return res.status(404).json({ error: 'Request not found' });
   if (accept) {
     db.prepare('UPDATE friendships SET status = \'accepted\' WHERE id = ?').run(reqId);
@@ -442,7 +462,16 @@ io.on('connection', (socket) => {
     const face = db.prepare('SELECT avatar_url, avatar_color FROM users WHERE id = ?');
     messages.forEach(m => Object.assign(m, face.get(m.user_id)));
     socket.emit('dm:history', { withUserId, messages: withReactions(messages), more });
+    socket.emit('quick', { withUserId, emoji: db.prepare('SELECT emoji FROM chat_emojis WHERE room=?').get(room)?.emoji || '👍' });
     socket.emit('theme', { withUserId, theme: db.prepare('SELECT theme FROM chat_themes WHERE room=?').get(room)?.theme || '' });
+  });
+
+  socket.on('quick:set', ({ withUserId, emoji }) => {
+    withUserId = +withUserId;
+    if (!withUserId || !canDm(withUserId) || !REACTIONS.has(emoji)) return;
+    db.prepare('INSERT OR REPLACE INTO chat_emojis (room, emoji) VALUES (?, ?)').run(dmRoomName(userId, withUserId), emoji);
+    toUser(userId, 'quick', { withUserId, emoji });
+    toUser(withUserId, 'quick', { withUserId: userId, emoji });
   });
 
   // one theme per chat, shared by both people
@@ -501,15 +530,18 @@ io.on('connection', (socket) => {
 
   // ---- reactions (toggle, shared by everyone in the chat) ----
   socket.on('react', ({ scope, msgId, emoji, roomId }) => {
-    if (!['❤️', '😂', '😮', '😢', '🔥', '👍'].includes(emoji)) return;
+    if (!REACTIONS.has(emoji)) return;
     if (scope === 'random') {
+      if (!/^r\d+$/.test(msgId)) return;
       const room = getRoom(roomId);
       if (!room || (room.a.socketId !== socket.id && room.b.socketId !== socket.id)) return;
       room.reactions = room.reactions || {};
       const byEmoji = room.reactions[msgId] = room.reactions[msgId] || {};
       const set = byEmoji[emoji] = byEmoji[emoji] || new Set();
-      set.has(userId) ? set.delete(userId) : set.add(userId);
-      const reactions = Object.entries(byEmoji).map(([e, s]) => ({ emoji: e, n: s.size }));
+      const had = set.has(userId);
+      Object.values(byEmoji).forEach(s => s.delete(userId));
+      if (!had) set.add(userId);
+      const reactions = Object.entries(byEmoji).filter(([, s]) => s.size).map(([e, s]) => ({ emoji: e, n: s.size }));
       return io.to(roomId).emit('reaction:update', { msgId, reactions });
     }
     const m = db.prepare('SELECT id, room FROM messages WHERE id = ?').get(+msgId);
@@ -517,6 +549,7 @@ io.on('connection', (socket) => {
     const ids = m.room === 'lobby' ? null : m.room.split('-').slice(1).map(Number);
     if (ids && !ids.includes(userId)) return;
     const gone = db.prepare('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').run(m.id, userId, emoji);
+    db.prepare('DELETE FROM reactions WHERE message_id = ? AND user_id = ?').run(m.id, userId);
     if (!gone.changes) db.prepare('INSERT INTO reactions (message_id, user_id, emoji) VALUES (?, ?, ?)').run(m.id, userId, emoji);
     const data = { msgId: m.id, reactions: withReactions([m])[0].reactions };
     (ids ? io.to(ids.map(i => `u:${i}`)) : io.to('lobby')).emit('reaction:update', data);
